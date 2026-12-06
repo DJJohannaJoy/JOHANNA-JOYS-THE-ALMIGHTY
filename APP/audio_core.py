@@ -681,15 +681,6 @@ async def shazam_probes(mix: Path, points: list[float], cfg: dict, log, cancel: 
                     if progress:progress(completed,len(points))
                     log(f'Shazam {i}/{len(points)}: gespeicherte Probe übernommen')
                     return
-                skip=cfg.get('_recognized_elsewhere')
-                if skip and skip(t,12):
-                    # Same catalog as MIX-ID: do not spend the shared request
-                    # budget on a passage another method already identified.
-                    completed+=1
-                    detail(3,'übersprungen · Stelle bereits erkannt')
-                    if progress:progress(completed,len(points))
-                    log(f'Shazam {i}/{len(points)} {hhmmss(t)}: übersprungen, Stelle bereits erkannt')
-                    return
                 chunk = tmp / f"sample-{i:04d}.wav"
                 args = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", str(t),
                         "-i", str(mix), "-t", "12", "-map", "0:a:0", "-vn", "-ac", "1",

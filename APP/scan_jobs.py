@@ -164,21 +164,6 @@ def parallel_scan(mix,cfg,duration,notify,cancel,split,match,stages=None,seed_ob
         with lock:
             return [(float(r['time']),float(r['time'])+(18 if r.get('source')=='mix-id' else 20 if r.get('source')=='Google' else 12))
                     for r in live.values() if not r.get('full_path') and r.get('source') in {'mix-id','ShazamIO','Google'}]
-    def recognized_elsewhere(own):
-        """Whether another method already identified most of [t, t+length]."""
-        if not cfg.get('skip_recognized_online',True):return None
-        def check(t,length):
-            with lock:records=[r for r in live.values() if r.get('source') not in own]
-            for r in records:
-                try:
-                    if r.get('full_path'):
-                        a=float(r.get('first_detection',r.get('time',0)))-10;b=float(r.get('last_detection',a+10))+20
-                    else:
-                        a=float(r['time']);b=a+(18 if r.get('source')=='mix-id' else 20 if r.get('source')=='Google' else 12)
-                except (KeyError,TypeError,ValueError):continue
-                if min(b,t+length)-max(a,t)>=length/2:return True
-            return False
-        return check
     # Repeated methods update matching evidence without losing the other
     # methods, their successful results, or their original discovery order.
     if seed_observations:
@@ -199,7 +184,7 @@ def parallel_scan(mix,cfg,duration,notify,cancel,split,match,stages=None,seed_ob
             if 'automatischer Wiederholungsversuch' in message:emit('stage','M','retrying',message)
             elif 'Anfrage' in message and 'Anfragelimit' not in message:emit('stage','M','running',message)
             emit('stage_activity','M',str(message))
-        records,warn=X.run_mixid(mix,{**cfg,'_recognized_elsewhere':recognized_elsewhere({'mix-id'}),'_probe_progress':lambda key,d,t,detail:emit('stage_progress','M/'+key,d,t,detail)},C.env_with_ffmpeg(cfg['ffmpeg_dir']),mix_log,cancel,
+        records,warn=X.run_mixid(mix,{**cfg,'_probe_progress':lambda key,d,t,detail:emit('stage_progress','M/'+key,d,t,detail)},C.env_with_ffmpeg(cfg['ffmpeg_dir']),mix_log,cancel,
             progress=lambda done,total,detail:emit('stage_progress','M',done,total,detail),
             on_hit=lambda item:emit('hits',[item]))
         emit('hits',records)
@@ -209,7 +194,7 @@ def parallel_scan(mix,cfg,duration,notify,cancel,split,match,stages=None,seed_ob
         points=C.unknown_probe_times(duration,[],cfg.get('max_shazam',50))
         emit('stage','S','running',f'ShazamIO · {len(points)} Proben')
         emit('stage_progress','S',0,max(1,len(points)),'Proben starten')
-        sha_cfg={**cfg,'shazam_workers':cfg.get('shazam_workers',4),'_recognized_elsewhere':recognized_elsewhere({'ShazamIO','shazam'}),'_probe_progress':lambda key,d,t,detail:emit('stage_progress','S/'+key,d,t,detail)}
+        sha_cfg={**cfg,'shazam_workers':cfg.get('shazam_workers',4),'_probe_progress':lambda key,d,t,detail:emit('stage_progress','S/'+key,d,t,detail)}
         def shazam_log(message):
             emit('log',message)
             if 'automatischer Wiederholungsversuch' in message:emit('stage','S','retrying',message)
