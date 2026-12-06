@@ -266,6 +266,28 @@ def track_metadata(path, cfg, segment_start=None):
     return result
 
 
+def fast_db_folder(db: Path = None) -> Path | None:
+    """Uncompressed database copy used by audfprint_utf8.py (same naming)."""
+    db=Path(db or DB)
+    try:stat=db.stat()
+    except OSError:return None
+    return db.with_name(f'{db.stem}.schnell-{stat.st_size}-{stat.st_mtime_ns}')
+
+
+def prepare_fast_db(cfg: dict, cancel=None, log=None) -> bool:
+    """Unpack the database once so parallel matches start without reloading it."""
+    folder=fast_db_folder()
+    if folder is None:return False
+    if (folder/'meta.json').is_file():return True
+    if locate_source(cfg) is None:return False
+    if log:log('Musikdatenbank wird einmalig für schnelle Abfragen vorbereitet …')
+    code,output=run_cmd([sys.executable,str(APP/'audfprint_utf8.py'),'--prepare-fast-db',str(DB)],
+                        env_with_ffmpeg(cfg.get('ffmpeg_dir','')),cwd=VENDOR,cancel=cancel)
+    ready=(folder/'meta.json').is_file()
+    if not ready and log:log('Schnellzugriff auf die Datenbank nicht möglich; Scan läuft im normalen Modus weiter. '+output[-200:])
+    return ready
+
+
 def write_utf8_list(path: Path, values):
     # The wrapper makes audfprint's --list accept UTF-8 even on German Windows.
     path.write_text("".join(str(v) + "\n" for v in values), encoding="utf-8")
@@ -448,6 +470,8 @@ def _build_database(cfg: dict, log, cancel: threading.Event, progress=None):
         (cache/'fortschritt.json').write_text(json.dumps({'signature':signature,'done':total,
             'total':total,'finished':True}),encoding='utf-8')
         emit('done',len(good_entries))
+        try:prepare_fast_db(cfg,cancel,log)
+        except Exception as exc:log('Schnellzugriff wird beim ersten Scan erstellt: '+str(exc))
         log(f'Datenbank gespeichert: {total-len(issues)} Titel · {len(issues)} nicht lesbar (Datenbank/nicht_lesbar.json).')
     finally:manifest.unlink(missing_ok=True)
 

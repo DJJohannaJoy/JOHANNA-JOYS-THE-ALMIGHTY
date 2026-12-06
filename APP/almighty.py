@@ -54,6 +54,7 @@ import set_library as SL
 import ui_text as I
 import ui_lifetime as U
 import ai_method as A
+import error_log as E
 messagebox=I.DialogProxy(messagebox)
 filedialog=I.DialogProxy(filedialog)
 import webbrowser
@@ -262,6 +263,7 @@ class AppGUI:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('JohannaJoy.TheAlmighty.App')
         self.root = TkinterDnD.Tk() if DND_OK else tk.Tk()
         U.install(self.root)
+        E.install(self.root)
         self.language=I.Language(self.cfg.get('language','de'));self.root._almighty_language=self.language
         messagebox.language=self.language;filedialog.language=self.language
         self.root.title("Johanna Joy's THE ALMIGHTY · "+I.VERSION_LABEL)
@@ -439,7 +441,11 @@ class AppGUI:
         # labels with long status strings that break the UI grid.
         if key not in self.stages:
             return
+        previous=self.stage_status.get(key,{}).get('state')
         self.stage_status[key]={'state':state,'detail':detail}
+        if state=='failed' and previous!='failed':
+            code=E.record(key,f'{E.AREAS.get(key,key)} fehlgeschlagen',details=str(detail))
+            detail=f'{detail} · Fehlercode {code}';self.stage_status[key]['detail']=detail
         if state=='failed' and key in self.progress_tasks:self.progress_tasks[key]['detail']='FEHLER · '+detail
         icon,caption = self.stages[key]
         color = {'done':GREEN,'running':RED_BRIGHT,'retrying':RED_BRIGHT,'failed':BAD,'paused':YELLOW,
@@ -457,108 +463,146 @@ class AppGUI:
             self.progress.set(detail)
         self._phase_ui()
 
+    # Events that read or replace the hit table must see every earlier hit.
+    _HIT_BARRIER={'track_metadata','scan_finished','done','error','ai_method'}
+
     def _events(self):
-        redraw_needed=False
+        """Process queued worker events within a short time budget.
+
+        Hits and log lines are combined, so the table is rebuilt at most once
+        per tick even when many methods report at the same time. An error in
+        one event is recorded and never stops the event loop.
+        """
+        deadline=time.monotonic()+.06
+        self._redraw_needed=False;self._pending_overall=getattr(self,'_pending_overall',None);hits=[];logs=[]
+        def flush():
+            if logs:
+                self.logbox.configure(state='normal')
+                self.logbox.insert('end','\n'.join(logs)+'\n')
+                # Bound the hidden log so very long scans stay responsive.
+                extra=int(self.logbox.index('end-1c').split('.')[0])-5000
+                if extra>0:self.logbox.delete('1.0',f'{extra+1}.0')
+                self.logbox.see('end');self.logbox.configure(state='disabled')
+                logs.clear()
+            if hits:
+                batch=list(hits);hits.clear();self._render_hits(batch)
         try:
-            while True:
-                event=self.events.get_nowait()
-                kind=event[0]
-                if self._reset_requested:
-                    if kind in ('done','error'):
-                        self._running(False);self._clear_current_set()
-                    continue
-                if kind=='ai_method':
-                    self._handle_ai_event(*event[1:]);continue
-                if kind=='stage':
-                    self._stage_ui(*event[1:])
-                elif kind=='stage_activity':
-                    _,key,detail=event
-                    if key in self.progress_tasks:self.progress_tasks[key]['detail']=detail
-                    self.progress.set(detail)
-                elif kind=='stage_progress':
-                    _,key,done,total,detail=event
-                    value=100*max(0,min(done,total))/total if total else 0
-                    self.progress_tasks[key]={'done':done,'total':total,'percent':value,'detail':detail}
-                    if key in self.stagebar.percentages:
-                        self.stagebar.percentages[key]=value
-                        redraw_needed=True
-                    if key in self.stagebar.percentages or key=='KI':
-                        self.progress.set(detail)
-                        enabled=[v for k,v in self.stagebar.percentages.items() if k not in self.stagebar.skipped]
-                        if 'KI' in self.progress_tasks and 'KI' not in self.stagebar.percentages:enabled.append(self.progress_tasks['KI']['percent'])
-                        self.progressbar.set_progress(sum(enabled)/max(1,len(enabled))/100)
-                    self.progress.set(detail)
-                elif kind=='progress':
-                    _,phase,msg=event
-                    self.progress.set(msg)
-                elif kind=='index_progress':
-                    value=event[1]
-                    percent=f"{value['percent']:.1f}".replace('.',',')
-                    if value['phase']=='done':detail='Fertig'+(f" · {value['errors']} nicht lesbar" if value.get('errors') else '')
-                    elif value['phase']=='merge':detail=f"Zusammenführen {value.get('merged',0)}/{value.get('merge_total',value['total'])}"
-                    elif value['phase']=='save':detail='Datenbank speichern …'
-                    elif value['phase']=='retry':detail='Abschnitt wird erneut geprüft …'
-                    elif value['eta'] is None:detail='Restzeit wird berechnet …'
-                    else:detail='Rest ca. '+C.hhmmss(value['eta'])
-                    self.progress.set(f"{percent} % · {value['done']}/{value['total']} Titel · {detail}")
-                    self.progressbar.set_progress(value['percent']/100)
-                elif kind=='log':
-                    self.logbox.configure(state='normal')
-                    self.logbox.insert('end',str(event[1])+'\n')
-                    self.logbox.see('end')
-                    self.logbox.configure(state='disabled')
-                elif kind=='hits':
-                    self._render_hits(event[1])
-                elif kind=='track_metadata':
-                    _,key,record,metadata=event
-                    if self.current_hits.get(key) is record:
-                        record.update(metadata)
-                        record.pop('_metadata_pending',None)
-                        self._render_hits([])
-                elif kind=='ai_status':
-                    self.ai_status_text.set(str(event[1]))
-                    if len(event)<3 or not event[2]:messagebox.showinfo('Lokale KI · Status',str(event[1]))
-                elif kind=='scan_input':
-                    self.set_path.set(str(event[1]));self._download_cache[event[2]]=str(event[1]);self._input_kind='link'
-                elif kind=='set_path':
-                    self.set_path.set(str(event[1]))
-                elif kind=='scan_finished':
-                    self.last_scan=event[1]
-                    if self._ai_findings:self.last_scan['results']['ai_review']=self._ai_findings
-                    self._scan_archive_pending=False
-                    self._completion_context=event[1]
-                    self._resume_pending={k for k,v in self.stage_status.items() if k in {'A','B','M','S','G'} and v['state'] not in ('done','skipped')}
-                    self.start_button.configure(text='SCANNEN')
-                    self.save_current_set(quiet=True)
-                    enabled=[v for k,v in self.stagebar.percentages.items() if k not in self.stagebar.skipped]
-                    ai_active=self.stage_status.get('KI',{}).get('state') not in ('done','skipped',None)
-                    self.progressbar.set_progress(sum(enabled)/len(enabled)/100 if self._resume_pending or ai_active else 1)
-                    failed=sum(v['state'] in ('failed','paused') for k,v in self.stage_status.items() if k in {'A','B','M','S','G'})
-                    self.progress.set('Teilprüfung gespeichert · Methoden offen · SCANNEN zum Fortsetzen' if self._resume_pending else
-                                      f'100 % · Beendet mit {failed} fehlerhaften Methoden · Erneut prüfen' if failed else
-                                      'Scan gespeichert · KI-Nachprüfung läuft im Hintergrund' if ai_active else '100 % · Scan beendet · Ergebnis gespeichert')
-                elif kind=='ai_review_done':
-                    self.ai_review_path=Path(event[1]);self.progressbar.set_progress(1)
-                    self.progress.set('KI-Textprüfung gespeichert')
-                    self.ai_status_text.set('KI-Textprüfung fertig\n'+self.cfg.get('local_ai_model',''))
-                elif kind=='done':
-                    self._running(False)
-                    self._refresh_readiness()
-                    context=getattr(self,'_completion_context',None)
-                    self._completion_context=None
-                    show_completion(self,str(event[1]),context)
-                elif kind=='error':
-                    self._running(False)
-                    if self._ai_worker:self._ai_worker.abort();self._stage_ui('KI','failed','KI durch Abbruch des Scans beendet')
-                    self._refresh_readiness()
-                    if self.current_hits:self.save_current_set(quiet=True)
-                    self.progress.set('Abgebrochen' if self.cancel.is_set()
-                                      else 'Fehler – siehe Protokoll')
-                    messagebox.showerror('JOHANNA JOY\'S THE ALMIGHTY',str(event[1]))
-        except queue.Empty:
-            pass
-        if redraw_needed:self.stagebar.redraw()
-        self.root.after(100,self._events)
+            while time.monotonic()<deadline:
+                try:event=self.events.get_nowait()
+                except queue.Empty:break
+                try:
+                    if event[0]=='hits' and not self._reset_requested:hits.extend(event[1]);continue
+                    if event[0]=='log' and not self._reset_requested:logs.append(str(event[1]));continue
+                    if event[0] in self._HIT_BARRIER:flush()
+                    self._handle_event(event)
+                except Exception as exc:
+                    E.record('UI',f'Anzeige-Ereignis {event[0]!r} fehlgeschlagen',exc)
+            try:flush()
+            except Exception as exc:E.record('UI','Trefferliste konnte nicht aktualisiert werden',exc)
+            if self._redraw_needed:self.stagebar.redraw()
+            overall=self._pending_overall;self._pending_overall=None
+            if overall is not None:self.progressbar.set_progress(overall)
+        except Exception as exc:
+            E.record('UI','Anzeige-Schleife',exc)
+        finally:
+            # Always keep the loop alive; leftover events follow in 30 ms.
+            self.root.after(30 if not self.events.empty() else 100,self._events)
+
+    def _handle_event(self,event):
+        kind=event[0]
+        if self._reset_requested:
+            if kind in ('done','error'):
+                self._running(False);self._clear_current_set()
+            return
+        if kind=='ai_method':
+            self._handle_ai_event(*event[1:]);return
+        if kind=='stage':
+            self._stage_ui(*event[1:])
+        elif kind=='stage_activity':
+            _,key,detail=event
+            if key in self.progress_tasks:self.progress_tasks[key]['detail']=detail
+            self.progress.set(detail)
+        elif kind=='stage_progress':
+            _,key,done,total,detail=event
+            value=100*max(0,min(done,total))/total if total else 0
+            self.progress_tasks[key]={'done':done,'total':total,'percent':value,'detail':detail}
+            if key in self.stagebar.percentages:
+                self.stagebar.percentages[key]=value
+                self._redraw_needed=True
+            if key in self.stagebar.percentages or key=='KI':
+                self.progress.set(detail)
+                enabled=[v for k,v in self.stagebar.percentages.items() if k not in self.stagebar.skipped]
+                if 'KI' in self.progress_tasks and 'KI' not in self.stagebar.percentages:enabled.append(self.progress_tasks['KI']['percent'])
+                # Drawn once at the end of the tick, not for every message.
+                self._pending_overall=sum(enabled)/max(1,len(enabled))/100
+            self.progress.set(detail)
+        elif kind=='progress':
+            _,phase,msg=event
+            self.progress.set(msg)
+        elif kind=='index_progress':
+            value=event[1]
+            percent=f"{value['percent']:.1f}".replace('.',',')
+            if value['phase']=='done':detail='Fertig'+(f" · {value['errors']} nicht lesbar" if value.get('errors') else '')
+            elif value['phase']=='merge':detail=f"Zusammenführen {value.get('merged',0)}/{value.get('merge_total',value['total'])}"
+            elif value['phase']=='save':detail='Datenbank speichern …'
+            elif value['phase']=='retry':detail='Abschnitt wird erneut geprüft …'
+            elif value['eta'] is None:detail='Restzeit wird berechnet …'
+            else:detail='Rest ca. '+C.hhmmss(value['eta'])
+            self.progress.set(f"{percent} % · {value['done']}/{value['total']} Titel · {detail}")
+            self.progressbar.set_progress(value['percent']/100)
+        elif kind=='log':
+            self.logbox.configure(state='normal')
+            self.logbox.insert('end',str(event[1])+'\n')
+            self.logbox.see('end')
+            self.logbox.configure(state='disabled')
+        elif kind=='hits':
+            self._render_hits(event[1])
+        elif kind=='track_metadata':
+            _,key,record,metadata=event
+            if self.current_hits.get(key) is record:
+                record.update(metadata)
+                record.pop('_metadata_pending',None)
+                self._render_hits([])
+        elif kind=='ai_status':
+            self.ai_status_text.set(str(event[1]))
+            if len(event)<3 or not event[2]:messagebox.showinfo('Lokale KI · Status',str(event[1]))
+        elif kind=='scan_input':
+            self.set_path.set(str(event[1]));self._download_cache[event[2]]=str(event[1]);self._input_kind='link'
+        elif kind=='set_path':
+            self.set_path.set(str(event[1]))
+        elif kind=='scan_finished':
+            self.last_scan=event[1]
+            if self._ai_findings:self.last_scan['results']['ai_review']=self._ai_findings
+            self._scan_archive_pending=False
+            self._completion_context=event[1]
+            self._resume_pending={k for k,v in self.stage_status.items() if k in {'A','B','M','S','G'} and v['state'] not in ('done','skipped')}
+            self.start_button.configure(text='SCANNEN')
+            self.save_current_set(quiet=True)
+            enabled=[v for k,v in self.stagebar.percentages.items() if k not in self.stagebar.skipped]
+            ai_active=self.stage_status.get('KI',{}).get('state') not in ('done','skipped',None)
+            self.progressbar.set_progress(sum(enabled)/len(enabled)/100 if self._resume_pending or ai_active else 1)
+            failed=sum(v['state'] in ('failed','paused') for k,v in self.stage_status.items() if k in {'A','B','M','S','G'})
+            self.progress.set('Teilprüfung gespeichert · Methoden offen · SCANNEN zum Fortsetzen' if self._resume_pending else
+                              f'100 % · Beendet mit {failed} fehlerhaften Methoden · Erneut prüfen' if failed else
+                              'Scan gespeichert · KI-Nachprüfung läuft im Hintergrund' if ai_active else '100 % · Scan beendet · Ergebnis gespeichert')
+        elif kind=='ai_review_done':
+            self.ai_review_path=Path(event[1]);self.progressbar.set_progress(1)
+            self.progress.set('KI-Textprüfung gespeichert')
+            self.ai_status_text.set('KI-Textprüfung fertig\n'+self.cfg.get('local_ai_model',''))
+        elif kind=='done':
+            self._running(False)
+            self._refresh_readiness()
+            context=getattr(self,'_completion_context',None)
+            self._completion_context=None
+            show_completion(self,str(event[1]),context)
+        elif kind=='error':
+            self._running(False)
+            if self._ai_worker:self._ai_worker.abort();self._stage_ui('KI','failed','KI durch Abbruch des Scans beendet')
+            self._refresh_readiness()
+            if self.current_hits:self.save_current_set(quiet=True)
+            self.progress.set('Abgebrochen' if self.cancel.is_set()
+                              else 'Fehler – siehe Protokoll')
+            messagebox.showerror('JOHANNA JOY\'S THE ALMIGHTY',str(event[1]))
 
     def _render_hits(self,hits):
         for rec in hits:
@@ -587,9 +631,18 @@ class AppGUI:
         for item in self.result_table.get_children():
             self.result_table.delete(item)
         from tkinter.font import Font
-        font=Font(root=self.root,family='Segoe UI',size=10)
+        font=getattr(self,'_table_font',None)
+        if font is None:font=self._table_font=Font(root=self.root,family='Segoe UI',size=10)
+        fitted=getattr(self,'_fit_cache',None)
+        if fitted is None or len(fitted)>5000:fitted=self._fit_cache={}
+        widths={}
         def fit(text,column):
-            text=str(text);width=self.result_table.column(column,'width')-14
+            text=str(text)
+            if column not in widths:widths[column]=self.result_table.column(column,'width')-14
+            width=widths[column];key=(text,width)
+            if key not in fitted:fitted[key]=measure(text,width)
+            return fitted[key]
+        def measure(text,width):
             if font.measure(text)<=width:return text
             low,high=0,len(text)
             while low<high:
@@ -913,6 +966,25 @@ class AppGUI:
             self.stop_button.pack_forget()
         if state: self.progressbar.start(16)
         else: self.progressbar.stop()
+        self._elapsed(state)
+
+    def _elapsed(self,running):
+        """Visible running time: counts while a job runs, then keeps the final time."""
+        label=getattr(self,'elapsed_label',None)
+        if label is None:return
+        job=getattr(self,'_elapsed_job',None)
+        if job is not None:
+            try:self.root.after_cancel(job)
+            except tk.TclError:pass
+            self._elapsed_job=None
+        if running and not getattr(self,'_elapsed_running',False):
+            self._elapsed_started=time.monotonic()
+        self._elapsed_running=running
+        started=getattr(self,'_elapsed_started',None)
+        seconds=time.monotonic()-started if started is not None else 0
+        label.configure(text='LAUFZEIT '+C.hhmmss(seconds)+('' if running or started is None else ' · fertig'),
+                        fg=RED_BRIGHT if running else MUTED)
+        if running:self._elapsed_job=self.root.after(1000,lambda:self._elapsed(True))
 
     def _refresh_readiness(self):
         previous=getattr(self,"_refresh_handle",None)
@@ -1230,9 +1302,13 @@ class AppGUI:
                 msg=job(cfg)
                 self.events.put(('done',msg))
             except Exception as exc:
-                C.LOGS.mkdir(parents=True,exist_ok=True)
-                (C.LOGS/'letzter_fehler.txt').write_text(traceback.format_exc(),encoding='utf-8')
-                self.events.put(('error',f'{exc}\n\nDetails: {C.LOGS/"letzter_fehler.txt"}'))
+                aborted=self.cancel.is_set()
+                code='' if aborted else E.record('SCAN',str(exc) or type(exc).__name__,exc)
+                try:
+                    C.LOGS.mkdir(parents=True,exist_ok=True)
+                    (C.LOGS/'letzter_fehler.txt').write_text(code+'\n'+traceback.format_exc(),encoding='utf-8')
+                except OSError:pass
+                self.events.put(('error',f'{exc}' if aborted else f'{exc}\n\nFehlercode: {code}\nDetails: {C.LOGS/"fehler.log"}'))
         threading.Thread(target=worker,daemon=True).start()
 
     def start_index(self):
@@ -1341,6 +1417,12 @@ class AppGUI:
                 self._notify('stage_progress','setup',90,100,'Download und Audio-Verarbeitung abgeschlossen')
             if cfg.get('local_ai_review') and stages is None:self._notify('stage_progress','KI',0,1,'Lokale KI · wartet auf Bericht')
             if selected & {'A','B'}:C.install_engine(cfg,lambda msg:self._notify('log',msg))
+            if selected & {'A','B'}:
+                self._notify('stage_progress','setup',40,100,'Musikdatenbank für schnelle Abfragen vorbereiten')
+                try:C.prepare_fast_db(cfg,self.cancel,lambda msg:self._notify('log',msg))
+                except Exception as exc:
+                    if self.cancel.is_set():raise
+                    self._notify('log','Schnellzugriff auf die Datenbank übersprungen: '+str(exc))
             self._notify('stage_progress','setup',90 if link else 50,100,'Set-Länge lesen')
             env=C.env_with_ffmpeg(cfg['ffmpeg_dir'])
             self._notify('stage','setup','running','Set-Länge und Dateien prüfen')
@@ -1449,6 +1531,7 @@ class AppGUI:
         self.stats.set('Noch keine Treffer');self.progress.set('Bereit · neues Set auswählen')
         self.logbox.configure(state='normal');self.logbox.delete('1.0','end');self.logbox.configure(state='disabled')
         self.start_button.configure(text='SCANNEN');self.reset_button.configure(state='normal')
+        self._elapsed_started=None;self._elapsed(False)
 
     def _open(self,path):
         path.mkdir(exist_ok=True,parents=True)

@@ -931,6 +931,9 @@ def build_ui(a):
     a.phase_status_box.pack(side='left',fill='x',expand=True,padx=12)
     a.phase_label=tk.Label(a.phase_status_box,text='BEREIT',bg=FIELD,fg=HOT,font=('Segoe UI',9,'bold'),anchor='w')
     a.phase_label.pack(side='left',padx=(0,10))
+    # Running time of the current analysis; updated once per second.
+    a.elapsed_label=tk.Label(a.phase_status_box,text='LAUFZEIT 00:00:00',bg=FIELD,fg=MUTE,font=('Consolas',9,'bold'),anchor='e')
+    a.elapsed_label.pack(side='right',padx=(10,0))
     a.ai_live_label=tk.Label(a.phase_status_box,text='Datei auswählen oder Link einfügen',bg=FIELD,fg=TEXT,font=('Segoe UI',9),anchor='w',width=1)
     a.ai_live_label.pack(side='left',fill='x',expand=True)
     row=tk.Frame(foot,bg=PANEL)
