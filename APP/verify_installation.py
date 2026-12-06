@@ -24,7 +24,7 @@ try:
     run=subprocess.run([str(app/'tools/node/node.exe'),'--check',str(app/'google_probe.mjs')],capture_output=True,timeout=10,creationflags=subprocess.CREATE_NO_WINDOW)
     assert run.returncode==0;checks['google_adapter']=True;checks['shazam_process_isolation']=True
     gui=S.AppGUI();gui.root.withdraw();gui.root.update()
-    assert gui.result_table.winfo_exists() and len(gui.method_progress)==6
+    assert gui.result_table.winfo_exists() and len(gui.method_progress)==5
     gui.root.destroy();checks['real_gui']=True
     assert C.DATA.parent==fixture and C.CONFIG_FILE.parent==fixture;checks['isolated_test_data']=True
     result={'ok':True,'checks':checks,'python':sys.version.split()[0]}

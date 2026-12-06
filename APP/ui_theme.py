@@ -954,10 +954,12 @@ def build_ui(a):
     a.metadata_progress.caption=a.metadata_caption.get()
     methods=tk.Frame(foot,bg=PANEL);methods.pack(fill='x',pady=(4,0))
     a.method_progress={}
-    for i,(key,title) in enumerate(NAMES.items()):
+    # The result step stays in the Ablauf; no separate bar at the bottom (Joy).
+    shown=[(k,t) for k,t in NAMES.items() if k!='E']
+    for i,(key,title) in enumerate(shown):
         methods.columnconfigure(i,weight=1,uniform='methods')
         bar=NamedProgress(methods);bar.caption=title+' · 0 %';bar.configure(height=26)
-        bar.grid(row=0,column=i,sticky='ew',padx=(0,5) if i<len(NAMES)-1 else (0,0));a.method_progress[key]=bar
+        bar.grid(row=0,column=i,sticky='ew',padx=(0,5) if i<len(shown)-1 else (0,0));a.method_progress[key]=bar
         if key=='KI':bar.bind('<ButtonRelease-1>',lambda e:a.show_ai_findings());bar.configure(cursor='hand2')
     a.progress_panel=ProgressPanel(foot,a);a.progress_panel.frame.pack_forget()
     def sync_totals(*args):

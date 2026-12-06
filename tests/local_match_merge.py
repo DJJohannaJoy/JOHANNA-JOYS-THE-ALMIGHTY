@@ -13,7 +13,7 @@ assert all(b-a<=.0301 for a,b in zip(steps,steps[1:])) and steps[0]<=.91 and ste
 app=S.AppGUI()
 try:
     app.root.update()
-    assert 'B' not in app.stages and 'B' not in app.method_progress
+    assert 'B' not in app.stages and 'B' not in app.method_progress and 'E' not in app.method_progress and 'E' in app.stages
     app._local_states={};app._local_progress={}
     for key in app.stages:app._stage_ui(key,'waiting','Wartet')
     app._elapsed(True)
