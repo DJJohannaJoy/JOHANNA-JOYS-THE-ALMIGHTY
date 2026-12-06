@@ -105,9 +105,15 @@ def run_mixid(mix: Path, cfg: dict, env: dict, log, cancel: threading.Event, pro
                     if progress:progress(sum(phases.values())/3,max(1,len(points)),f'MIX-ID · {completed}/{len(points)} geprüft · '+caption)
                 if cfg.get('_probe_progress'):cfg['_probe_progress'](f'probe/{position:06d}',done,3,f'MIX-ID · {C.hhmmss(position)} · '+caption)
             detail(0,'vorbereiten')
+            skipped=False
             try:
                 if cached is not None:
                     record=cached.get('record');ok=True
+                elif cfg.get('_recognized_elsewhere') and cfg['_recognized_elsewhere'](position,18):
+                    # Another method already identified this passage; save the
+                    # shared Shazam request budget for unknown passages.
+                    ok=skipped=True
+                    log(f'Arbeiter {number} · {C.hhmmss(position)} · übersprungen, Stelle bereits erkannt')
                 else:
                     prepared=O.probe_cache(C.DATA,mix,position,'mix-id-signature-v1') or Path(folder)/'signature.json'
                     try:
@@ -176,7 +182,7 @@ def run_mixid(mix: Path, cfg: dict, env: dict, log, cancel: threading.Event, pro
             finally:
                 with mutex:
                     if ok:completed+=1
-                    if ok:detail(3,'Treffer' if record else 'geprüft · kein Treffer')
+                    if ok:detail(3,'übersprungen · bereits erkannt' if skipped else 'Treffer' if record else 'geprüft · kein Treffer')
                     if progress:progress(sum(phases.values())/3,max(1,len(points)),f'MIX-ID · {completed}/{len(points)} geprüft · Arbeiter {number}')
                 jobs.task_done()
     with ThreadPoolExecutor(max_workers=max(1,min(4,int(cfg.get('mixid_workers',4))))) as pool:
