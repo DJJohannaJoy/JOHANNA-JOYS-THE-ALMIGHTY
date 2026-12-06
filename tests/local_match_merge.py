@@ -30,6 +30,14 @@ try:
     n('stage_progress','B/tempo/0.97',3,4,'Tiefenscan läuft');ev()
     assert 'A/tempo/0.97' in app.progress_tasks and 'Tempo-Varianten' in app.progress_tasks['A/tempo/0.97']['detail']
     assert S.shown_methods(['Schnellscan · Originaltempo','Tiefenscan · tempo 0.97×'])==['Lokaler Abgleich · Originaltempo','Lokaler Abgleich · tempo 0.97×']
+    # Overall bar: weighted by step time, ignores leftovers like 'S'/'B' from older saved sets.
+    from ui_workspace import overall_value
+    app.stagebar.percentages.update({'S':100,'B':100})
+    for key in app.stages:app.stagebar.percentages[key]=0
+    app.stagebar.skipped.clear();app.stagebar.percentages['setup']=80
+    value=overall_value(app);assert value<.1,value   # setup is 1 of 15 weight units
+    app.stagebar.percentages.update({'setup':100,'A':100,'G':100})
+    value=overall_value(app);assert .35<value<.45,value   # 6 of 15 units, Shazam still open
     if len(sys.argv)>1:
         app.root.geometry('1600x1050');app.root.update();time.sleep(.5);app.root.update()
         import subprocess;subprocess.run(['import','-window','root',sys.argv[1]])

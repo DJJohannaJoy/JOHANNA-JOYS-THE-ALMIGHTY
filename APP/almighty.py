@@ -567,10 +567,10 @@ class AppGUI:
                 self._redraw_needed=True
             if key in self.stagebar.percentages or key=='KI':
                 self.progress.set(detail)
-                enabled=[v for k,v in self.stagebar.percentages.items() if k not in self.stagebar.skipped]
-                if 'KI' in self.progress_tasks and 'KI' not in self.stagebar.percentages:enabled.append(self.progress_tasks['KI']['percent'])
+                from ui_workspace import overall_value
+                extra={'KI':self.progress_tasks['KI']['percent']} if 'KI' in self.progress_tasks and 'KI' not in self.stagebar.percentages else None
                 # Drawn once at the end of the tick, not for every message.
-                self._pending_overall=sum(enabled)/max(1,len(enabled))/100
+                self._pending_overall=overall_value(self,extra)
             self.progress.set(detail)
         elif kind=='progress':
             _,phase,msg=event
@@ -614,9 +614,9 @@ class AppGUI:
             self._resume_pending={k for k,v in self.stage_status.items() if k in {'A','B','M','S','G'} and v['state'] not in ('done','skipped')}
             self.start_button.configure(text='SCANNEN')
             self.save_current_set(quiet=True)
-            enabled=[v for k,v in self.stagebar.percentages.items() if k not in self.stagebar.skipped]
+            from ui_workspace import overall_value
             ai_active=self.stage_status.get('KI',{}).get('state') not in ('done','skipped',None)
-            self.progressbar.set_progress(sum(enabled)/len(enabled)/100 if self._resume_pending or ai_active else 1)
+            self.progressbar.set_progress(overall_value(self) if self._resume_pending or ai_active else 1)
             failed=sum(v['state'] in ('failed','paused') for k,v in self.stage_status.items() if k in {'A','B','M','S','G'})
             self.progress.set('Teilprüfung gespeichert · Methoden offen · SCANNEN zum Fortsetzen' if self._resume_pending else
                               f'100 % · Beendet mit {failed} fehlerhaften Methoden · Erneut prüfen' if failed else
@@ -946,6 +946,8 @@ class AppGUI:
             self.progress_tasks.update(progress.get('tasks',{}))
             self._resume_pending=set()
             for key,name in [('A','Offline'),('B','Offline'),('M','mix-id'),('S','ShazamIO'),('G','Google')]:
+                # Steps no longer shown (ShazamIO) must not leak into progress or resume.
+                if key not in self.stages and key!='B':continue
                 status=str(statuses.get(name,'Nicht ausgeführt'))
                 state='failed' if 'fehler' in status.casefold() else 'skipped' if name not in statuses or 'deaktiviert' in status.casefold() else 'done'
                 if key in {'M','S'} and any('429' in str(e) and (str(e).startswith('mix-id') if key=='M' else str(e).startswith('Shazam')) for e in errors):state='failed'
@@ -955,13 +957,13 @@ class AppGUI:
                 elif state=='failed':self._resume_pending.add(key)
                 self._stage_ui(key,state,'Voriger Lauf: '+status)
                 task=progress.get('tasks',{}).get(key)
-                if task:
+                if task and key in self.stages:
                     self.stagebar.percentages[key]=task.get('percent',100*task['done']/max(1,task['total']))
                 elif key in self._resume_pending:self.stagebar.progress_labels[key]='Unvollständig'
             self.stagebar.redraw()
             for key in ('setup','E'):self._stage_ui(key,'done','Gespeichertes Ergebnis geladen')
-            enabled=[v for k,v in self.stagebar.percentages.items() if k not in self.stagebar.skipped]
-            self.progressbar.set_progress(sum(enabled)/len(enabled)/100 if self._resume_pending or ai_pending else 1)
+            from ui_workspace import overall_value
+            self.progressbar.set_progress(overall_value(self) if self._resume_pending or ai_pending else 1)
             self.start_button.configure(text='SCANNEN')
             self.progress.set('Teilstand geladen · SCANNEN startet offene Methoden automatisch' if self._resume_pending else
                               'KI-Nachprüfung unvollständig · nur KI erneut prüfen' if ai_pending else
@@ -1466,6 +1468,9 @@ class AppGUI:
         if self.running:return
         self._background_saved=False
         self._local_states={};self._local_progress={}
+        # Drop leftovers of steps that are no longer shown (older saved sets).
+        for key in [k for k in self.stagebar.percentages if k not in self.stages]:del self.stagebar.percentages[key]
+        self._resume_pending={k for k in self._resume_pending if k in self.stages or k=='B'}
         from scan_input import resolve
         try:path,link=resolve(self.set_path.get().strip(),self.media_url.get().strip(),self._input_kind,self._download_cache,media_provider)
         except ValueError as exc:
@@ -1502,6 +1507,8 @@ class AppGUI:
             self.last_scan=None
             self.current_hits.clear();self.raw_hits.clear();self._received_order=0;self.progress_tasks.clear()
             for item in self.result_table.get_children():self.result_table.delete(item)
+            self.metadata_progress.set_progress(0);self.metadata_caption.set('Format / BPM · 0/0 · 0 %')
+            self.progressbar.set_progress(0)
             for key in self.stages:self._stage_ui(key,'waiting','Wartet')
             if stages is not None:
                 for key in {'A','B','M','S','G'}-selected:self._stage_ui(key,'skipped','Nicht für diesen Lauf gewählt')
