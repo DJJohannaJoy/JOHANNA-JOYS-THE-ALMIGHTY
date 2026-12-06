@@ -1398,8 +1398,8 @@ class AppGUI:
             self._background_saved=True
             self.save_current_set(quiet=True)
             open_=[n for k,n in (('M','Shazam'),) if states.get(k) not in ('done','failed','skipped')]
+            # No pop-up (Joy): the result is only saved quietly.
             self._notify('log','Ergebnis steht fest: '+' und '.join(open_)+' arbeiten im Hintergrund nach.')
-            self._result_ready_notice(open_)
 
     _LOCAL_WORDS=(('Schnellscan','Originaltempo'),('Tiefenscan','Tempo-Varianten'))
 

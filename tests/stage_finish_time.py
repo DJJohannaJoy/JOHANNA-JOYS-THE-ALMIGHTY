@@ -28,13 +28,8 @@ try:
     app._notify('stage','M','retrying','Anfragelimit · automatischer Wiederholungsversuch in 9 s');app._events();app.root.update()
     label=app.phase_label.cget('text')
     assert label=='PHASE 2 · ERKENNEN',label
-    assert app._background_saved and app._ready_notice.winfo_exists()
-    texts=[w.cget('text') for w in app._ready_notice.winfo_children()[0].winfo_children() if isinstance(w,S.tk.Label)]
-    assert 'ERGEBNIS STEHT FEST' in texts and any('Shazam arbeitet im Hintergrund' in t for t in texts),texts
-    first=app._ready_notice
+    assert app._background_saved and getattr(app,'_ready_notice',None) is None,'no pop-up wanted'
     app._notify('stage','M','done','');app._events();app.progress_panel.update();app.root.update()
-    assert app._ready_notice is first,'notice must appear only once per scan'
-    label=texts[1][:60]
     if len(sys.argv)>1:
         app.root.geometry('1600x1050');app.root.update();time.sleep(.5);app.root.update()
         import subprocess;subprocess.run(['import','-window','root',sys.argv[1]])
