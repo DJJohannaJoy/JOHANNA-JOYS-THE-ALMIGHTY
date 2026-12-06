@@ -223,6 +223,23 @@ def media_provider(url: str) -> str | None:
     return None
 
 
+def youtube_js_args() -> list[str]:
+    """YouTube needs a JavaScript runtime in yt-dlp; otherwise downloads fail with HTTP 403.
+
+    Uses deno if installed, else the Node bundled for mix-id (tools/node) or one on PATH.
+    The solver scripts come from the yt-dlp-ejs package, or are fetched from GitHub if missing."""
+    tools = Path(__file__).resolve().parent/'tools'
+    args = []
+    deno = shutil.which('deno')
+    if deno:args += ['--js-runtimes', 'deno:'+deno]
+    for node in (tools/'node'/'node.exe', tools/'node'/'node', shutil.which('node')):
+        if node and Path(node).is_file():
+            args += ['--js-runtimes', f'node:{node}'];break
+    if args and importlib.util.find_spec('yt_dlp_ejs') is None:
+        args += ['--remote-components', 'ejs:github']
+    return args
+
+
 def download_online(url: str, cfg: dict, cancel: threading.Event, log, progress=None) -> Path:
     provider = media_provider(url)
     if not provider:
@@ -237,7 +254,9 @@ def download_online(url: str, cfg: dict, cancel: threading.Event, log, progress=
     cmd = [sys.executable, '-m', 'yt_dlp', '--no-playlist', '--extract-audio',
            '--audio-format', 'mp3', '--newline', '--progress',
            '--progress-template', 'download:ALMIGHTY_DOWNLOAD:%(progress.downloaded_bytes)s:%(progress.total_bytes)s:%(progress.total_bytes_estimate)s',
-           '--progress-template', 'postprocess:ALMIGHTY_PROCESS:%(progress.status)s', '--output', template, url]
+           '--progress-template', 'postprocess:ALMIGHTY_PROCESS:%(progress.status)s', '--output', template]
+    cmd += youtube_js_args()
+    cmd.append(url)
     def line(value):
         from scan_input import download_progress
         update=download_progress(value)
