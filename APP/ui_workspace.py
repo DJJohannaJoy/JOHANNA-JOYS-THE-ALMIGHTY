@@ -46,7 +46,7 @@ class NamedProgress(GlowProgress):
         self.caption='';self._caption_font=Font(root=parent,family='Segoe UI',size=9,weight='bold');super().__init__(parent)
     def draw(self):
         super().draw()
-        caption=tr(self,self.caption);size=9
+        caption=tr(self,self.caption).upper();size=9  # bar names in capitals (Joy)
         self._caption_font.configure(size=size)
         while size>7 and self._caption_font.measure(caption)>max(20,self.winfo_width()-8):
             size-=1;self._caption_font.configure(size=size)

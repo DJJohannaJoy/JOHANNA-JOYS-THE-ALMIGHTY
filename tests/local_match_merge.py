@@ -27,6 +27,7 @@ try:
     n('stage_progress','B',120,120,'fertig');n('stage_progress','B',1,1,'Tiefenscan abgeschlossen');n('stage','B','done','9 Offline-Treffer');ev()
     assert app.stage_status['A']['state']=='done' and app.stagebar.percentages['A']==100
     assert app.method_progress['A'].caption.startswith('Lokaler Abgleich · 100 %'),app.method_progress['A'].caption
+    import ui_workspace as W;assert W.tr(app.method_progress['A'],app.method_progress['A'].caption).upper().startswith('LOKALER ABGLEICH')
     n('stage_progress','B/tempo/0.97',3,4,'Tiefenscan läuft');ev()
     assert 'A/tempo/0.97' in app.progress_tasks and 'Tempo-Varianten' in app.progress_tasks['A/tempo/0.97']['detail']
     assert S.shown_methods(['Schnellscan · Originaltempo','Tiefenscan · tempo 0.97×'])==['Lokaler Abgleich · Originaltempo','Lokaler Abgleich · tempo 0.97×']
