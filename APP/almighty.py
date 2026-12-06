@@ -1375,19 +1375,39 @@ class AppGUI:
             text='PHASE 1 · VORBEREITEN';color=BAD if states['setup']=='failed' else RED_BRIGHT
         elif all(s in ('done','failed','skipped') for s in core):
             text='PHASE 3 · PRÜFEN / BEARBEITEN';color=RED_BRIGHT if states.get('KI') in ('running','retrying') else FG
-        elif self._background_phase(states):
-            # Offline scans and Google are through; only the Shazam-based
-            # methods still cross-check. Results are usable meanwhile.
-            open_=[n for k,n in (('M','MIX-ID'),('S','SHAZAM')) if states.get(k) not in ('done','failed','skipped')]
-            text='ERGEBNIS STEHT · '+' + '.join(open_)+' PRÜFT NACH';color=GREEN
-            if not getattr(self,'_background_saved',False):
-                self._background_saved=True
-                self.save_current_set(quiet=True)
-                self._notify('log','Ergebnis steht: Speichern und Rekordbox-Export sind möglich. '+' und '.join(open_)+' prüfen im Hintergrund weiter und tragen Treffer nach.')
         elif any(s in ('running','retrying','done','failed') for s in core):
             text='PHASE 2 · ERKENNEN';color=RED_BRIGHT
         else:text='BEREIT';color=MUTED
         self.phase_label.configure(text=text,fg=color)
+        if self._background_phase(states) and not getattr(self,'_background_saved',False):
+            # Offline scans and Google are through; only the Shazam-based
+            # methods still cross-check. Tell the user once, without blocking.
+            self._background_saved=True
+            self.save_current_set(quiet=True)
+            open_=[n for k,n in (('M','MIX-ID'),('S','Shazam')) if states.get(k) not in ('done','failed','skipped')]
+            self._notify('log','Ergebnis steht fest: '+' und '.join(open_)+' arbeiten im Hintergrund nach.')
+            self._result_ready_notice(open_)
+
+    def _result_ready_notice(self,open_methods):
+        """Non-modal notice: the result is usable while slow online checks continue."""
+        previous=getattr(self,'_ready_notice',None)
+        if previous is not None and previous.winfo_exists():previous.destroy()
+        box=tk.Toplevel(self.root);self._ready_notice=box
+        box.title('THE ALMIGHTY · Ergebnis steht');box.configure(bg=RED_DARK);box.transient(self.root);box.resizable(False,False)
+        shell=tk.Frame(box,bg=PANEL,padx=22,pady=18);shell.pack(fill='both',expand=True,padx=1,pady=1)
+        tk.Label(shell,text='ERGEBNIS STEHT FEST',bg=PANEL,fg=FG,font=('Segoe UI',14,'bold'),anchor='w').pack(fill='x')
+        names=' und '.join(open_methods)
+        tk.Label(shell,text=(f'Das Ergebnis kann jetzt benutzt werden: speichern, exportieren, ansehen.\n\n'
+                             f'{names} {"arbeiten" if len(open_methods)>1 else "arbeitet"} im Hintergrund noch nach. '
+                             'Dass sich am Ergebnis noch etwas ändert, ist eher unwahrscheinlich. '
+                             'Neue Treffer werden automatisch ergänzt.'),
+                 bg=PANEL,fg=MUTED,font=('Segoe UI',10),justify='left',wraplength=460,anchor='w').pack(fill='x',pady=(10,16))
+        BloodButton(shell,'OK · WEITERARBEITEN',box.destroy,width=240,height=40,font_size=10).pack(anchor='e')
+        self.root.update_idletasks()
+        box.update_idletasks()
+        x=self.root.winfo_rootx()+max(0,(self.root.winfo_width()-box.winfo_reqwidth())//2)
+        y=self.root.winfo_rooty()+max(0,(self.root.winfo_height()-box.winfo_reqheight())//2)
+        box.geometry(f'{x:+d}{y:+d}')
 
     def _background_phase(self,states):
         """True while only MIX-ID / Shazam still run and everything else is through."""
