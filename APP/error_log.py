@@ -19,7 +19,7 @@ AREAS = {
     'setup': 'Set vorbereiten / Download',
     'A': 'Schnellscan (offline)',
     'B': 'Tiefenscan (offline)',
-    'M': 'MIX-ID',
+    'M': 'Shazam',
     'S': 'ShazamIO',
     'G': 'Google',
     'KI': 'KI-Nachprüfung',

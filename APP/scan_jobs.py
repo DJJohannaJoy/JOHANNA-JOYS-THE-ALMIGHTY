@@ -177,8 +177,8 @@ def parallel_scan(mix,cfg,duration,notify,cancel,split,match,stages=None,seed_ob
         a,b,e=offline_scan(mix,{**cfg,'_scan_stages':list(selected & {'A','B'})},duration,emit,cancel,split,match,known_windows=online_windows)
         return {'offline':a,'weak':b},e,f'{len(a)} Treffer'
     def mixid():
-        emit('stage','M','running','mix-id · Shazam-Katalog')
-        emit('stage_progress','M',0,100,'mix-id starten')
+        emit('stage','M','running','Shazam · Shazam-Katalog')
+        emit('stage_progress','M',0,100,'Shazam starten')
         def mix_log(message):
             emit('log','mix-id: '+message)
             if 'automatischer Wiederholungsversuch' in message:emit('stage','M','retrying',message)

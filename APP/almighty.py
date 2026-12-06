@@ -223,6 +223,19 @@ def media_provider(url: str) -> str | None:
     return None
 
 
+def shown_methods(methods):
+    """Display names: mix-id is shown as Shazam (ShazamIO is retired)."""
+    out=[]
+    for m in methods:
+        m='Shazam' if str(m).casefold() in ('mix-id','mixid') else m
+        if not out or out[-1]!=m:out.append(m)
+    return out
+
+
+def shown_sources(sources):
+    return list(dict.fromkeys('Shazam-Katalog' if s=='Shazam-Katalog · mix-id' else s for s in sources))
+
+
 def youtube_js_args() -> list[str]:
     """YouTube needs a JavaScript runtime in yt-dlp; otherwise downloads fail with HTTP 403.
 
@@ -399,16 +412,10 @@ class AppGUI:
         trow.pack(fill='x',pady=7)
         self._check(trow,'Google · eigene Musikerkennung',self.use_google).pack(anchor='w')
         self._button(trow,'GOOGLE-ZUGANG IMPORTIEREN',self.import_google_access,bg=PANEL2).pack(fill='x',pady=3)
-        self._check(trow,'ShazamIO · zusätzliche verteilte Proben',self.use_shazam).pack(anchor='w')
         self._check(trow,'Gründliche Suche: 20 statt 6 Tempofaktoren (langsamer)',self.exhaustive_tempo).pack(anchor='w')
         self._check(trow,'Tempoänderungen ohne Key Lock prüfen (langsamer)',self.pitch).pack(anchor='w')
-        opt=tk.Frame(self.settings,bg=PANEL)
-        opt.pack(fill='x')
-        self._label(opt,'Max. Shazam-Anfragen:',9,bg=PANEL).pack(side='left')
-        tk.Spinbox(opt,from_=0,to=250,width=5,textvariable=self.max_shazam,
-                   bg=PANEL2,fg=FG,buttonbackground=PANEL2,relief='flat').pack(side='left',padx=7)
         self._label(self.settings,'ORIGINAL-PROGRAMM',10,True,bg=PANEL).pack(anchor='w',pady=(12,4))
-        self._check(self.settings,'mix-id aktivieren (Shazam-basiert)',self.mixid_enabled).pack(anchor='w')
+        self._check(self.settings,'Shazam aktivieren (über mix-id)',self.mixid_enabled).pack(anchor='w')
         self._label(self.settings,'KI-NACHPRÜFUNG · LOKALES MODELL',10,True,bg=PANEL).pack(anchor='w',pady=(12,4))
         self._check(self.settings,'KI-Methode automatisch: Remixes, Grenzfälle und Fundstellen prüfen',self.use_ai_method).pack(anchor='w')
         kirow=tk.Frame(self.settings,bg=PANEL)
@@ -682,7 +689,7 @@ class AppGUI:
             bpm_text=('≈' if hit.get('bpm_estimated') else '')+f'{bpm:g}' if isinstance(bpm,(int,float)) else ('…' if hit.get('_metadata_pending') else '—')
             if hit.get('bpm_suspect'):bpm_text+='?'
             values=(hit['number'],C.hhmmss(hit.get('time',0)),fit(name,'title'),hit.get('audio_format','—'),bpm_text,
-                    fit(' → '.join(hit['methods']),'method'),fit(' + '.join(hit['sources']),'source'))
+                    fit(' → '.join(shown_methods(hit['methods'])),'method'),fit(' + '.join(shown_sources(hit['sources'])),'source'))
             row=self.result_table.insert('', 'end', values=values)
             self._hit_rows[row]=hit
             if hit['track_id'] in selected:self.result_table.selection_add(row)
@@ -703,10 +710,10 @@ class AppGUI:
         text=scrolledtext.ScrolledText(dialog,bg=PANEL,fg=FG,font=('Segoe UI',11),wrap='word')
         text.pack(fill='both',expand=True,padx=15,pady=15)
         lines=[f"{hit['number']:02d} · {C.hhmmss(hit['time'])} · {hit.get('artist','')} – {hit['title']}",
-               '','Methoden in Erkennungsreihenfolge:',' → '.join(hit['methods']),'','Quellen:',*hit['sources']]
+               '','Methoden in Erkennungsreihenfolge:',' → '.join(shown_methods(hit['methods'])),'','Quellen:',*shown_sources(hit['sources'])]
         if hit.get('bpm_tag'):lines+=['',f"Ursprünglicher BPM-Tag: {hit['bpm_tag']} · angezeigter Wert: {hit.get('bpm')}"]
         for ev in hit['evidence']:
-            lines+=['',C.hhmmss(ev['time'])+' · '+' → '.join(ev['methods']),ev['source']]
+            lines+=['',C.hhmmss(ev['time'])+' · '+' → '.join(shown_methods(ev['methods'])),*shown_sources([ev['source']])]
             if ev.get('path'):lines.append(ev['path'])
             if ev.get('url'):lines.append(ev['url'])
         text.insert('1.0','\n'.join(lines));text.configure(state='disabled')
@@ -856,7 +863,7 @@ class AppGUI:
             dialog.destroy()
             if key=='KI':self.start_ai_method(force=True)
             else:self.start_scan(stages={key})
-        for key,name in [('A','SCHNELLSCAN'),('B','TIEFENSCAN'),('M','MIX-ID'),('S','SHAZAM · ShazamIO'),('G','GOOGLE · SONG SEARCH'),('KI','KI · REMIXES / GRENZFÄLLE / FUNDSTELLEN')]:
+        for key,name in [('A','SCHNELLSCAN'),('B','TIEFENSCAN'),('M','SHAZAM'),('G','GOOGLE · SONG SEARCH'),('KI','KI · REMIXES / GRENZFÄLLE / FUNDSTELLEN')]:
             row=tk.Frame(dialog,bg=PANEL,padx=16,pady=10);row.pack(fill='x')
             button=BloodButton(row,'ERNEUT STARTEN',lambda k=key:launch(k),width=160,height=35,font_size=10)
             button.pack(side='right',padx=(12,0))
@@ -1029,7 +1036,6 @@ class AppGUI:
                 'db':(C.DB.is_file(),probe_database()),
                 'offline':(offline,'Bereit' if offline else 'Fehlt'),
                 'mixid':(mix,'Bereit' if mix else 'Fehlt'),
-                'shazam':(shazam,'Bereit' if shazam else 'Fehlt'),
                 'google':(google_ready,'Eingerichtet' if google_ready else 'Fehlt')
             }
             if ff:
@@ -1100,7 +1106,7 @@ class AppGUI:
         if not comp:
             return
         label_name={'ffmpeg':'FFmpeg + FFprobe','offline':'Offline-Engine audfprint',
-                    'mixid':'mix-id + Node.js','shazam':'ShazamIO'}[key]
+                    'mixid':'Shazam (mix-id + Node.js)','shazam':'ShazamIO'}[key]
         if not messagebox.askyesno('Voraussetzung einrichten',
                f'{label_name} fehlt.\n\nSoll die Komponente jetzt automatisch in den Programmordner installiert werden?\n\nFür den Download wird Internet benötigt.'):
             return
@@ -1299,7 +1305,8 @@ class AppGUI:
                            'trackid_backend','max_trackid'}}
         cfg={**base,'library':self.library.get().strip(),
              'local_ai_method':self.use_ai_method.get(),
-             'shazam':self.use_shazam.get(),'google':self.use_google.get(),
+             # ShazamIO is retired (Joy, 2026-12-06): mix-id is the Shazam method.
+             'shazam':False,'google':self.use_google.get(),
              'tempo_pitch':self.pitch.get(),
              'exhaustive_tempo':self.exhaustive_tempo.get(),
              'max_shazam':max(0,min(limit,250)),
@@ -1370,7 +1377,7 @@ class AppGUI:
     def _phase_ui(self):
         if not hasattr(self,'phase_label'):return
         states={k:v.get('state') for k,v in self.stage_status.items()}
-        core=[states.get(k,'waiting') for k in ('A','B','M','S','G')]
+        core=[states.get(k,'waiting') for k in ('A','B','M','S','G') if k in self.stages]
         if states.get('setup') in ('running','retrying','failed'):
             text='PHASE 1 · VORBEREITEN';color=BAD if states['setup']=='failed' else RED_BRIGHT
         elif all(s in ('done','failed','skipped') for s in core):
@@ -1384,7 +1391,7 @@ class AppGUI:
             # methods still cross-check. Tell the user once, without blocking.
             self._background_saved=True
             self.save_current_set(quiet=True)
-            open_=[n for k,n in (('M','MIX-ID'),('S','Shazam')) if states.get(k) not in ('done','failed','skipped')]
+            open_=[n for k,n in (('M','Shazam'),) if states.get(k) not in ('done','failed','skipped')]
             self._notify('log','Ergebnis steht fest: '+' und '.join(open_)+' arbeiten im Hintergrund nach.')
             self._result_ready_notice(open_)
 
@@ -1430,7 +1437,7 @@ class AppGUI:
         self._set_workspace_empty(False)
         if stages is None and self._resume_pending and self.last_scan and self.last_scan['path']==str(path):
             stages=set(self._resume_pending)
-        selected=set(stages if stages is not None else ('A','B','M','S','G'))
+        selected=set(stages if stages is not None else ('A','B','M','G'))
         if selected & {'A','B'} and not C.DB.is_file():
             messagebox.showwarning('Datenbank fehlt', 'Bitte erst unter Einstellungen eine lokale Musikdatenbank erstellen oder importieren.')
             self.toggle_settings() if not self.settings_open else None

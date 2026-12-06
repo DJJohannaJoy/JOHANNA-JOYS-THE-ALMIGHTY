@@ -784,8 +784,8 @@ def build_ui(a):
     a.statuses={}
     a.status_actions={}
     captions=[('ffmpeg','FFmpeg','EINRICHTEN'),('db','Musikdatenbank','ANLEGEN'),
-              ('offline','Offline-Engine','EINRICHTEN'),('mixid','mix-id','EINRICHTEN'),
-              ('shazam','ShazamIO','EINRICHTEN'),('google','Google Song Search','EINRICHTEN')]
+              ('offline','Offline-Engine','EINRICHTEN'),('mixid','Shazam','EINRICHTEN'),
+              ('google','Google Song Search','EINRICHTEN')]
     for key,desc,fixcaption in captions:
         row=tk.Frame(right,bg=PANEL,height=26)
         row.pack(fill='x')
@@ -853,8 +853,8 @@ def build_ui(a):
     nodes=tk.Frame(flow_path,bg=PANEL)
     nodes.grid(row=1,column=0,sticky='ew',padx=(0,20))
     stagespec=[('setup','DATEIEN\nVORBEREITEN'),('A','SCHNELLSCAN'),
-               ('B','TIEFENSCAN'),('M','MIX-ID'),
-               ('S','SHAZAM'),('G','GOOGLE'),('KI','KI-PRÜFUNG'),('E','ERGEBNIS')]
+               ('B','TIEFENSCAN'),('M','SHAZAM'),
+               ('G','GOOGLE'),('KI','KI-PRÜFUNG'),('E','ERGEBNIS')]
     stagebar=StageStrip(nodes,stagespec)
     a.stagebar=stagebar
     stagebar.pack(fill='x')
@@ -1032,7 +1032,7 @@ def show_completion(app,message,context=None):
         metrics=tk.Frame(body,bg=BASE);metrics.pack(fill='x',pady=(18,16))
         results=context.get('results',{})
         for i,(name,key,caption) in enumerate([('OFFLINE','offline','Trefferkandidaten'),
-                ('MIX-ID','mixid','Beobachtungen'),('SHAZAM','shazam','Beobachtungen'),('GOOGLE','google','Beobachtungen')]):
+                ('SHAZAM','mixid','Beobachtungen'),('GOOGLE','google','Beobachtungen')]):
             metrics.columnconfigure(i,weight=1,uniform='metric')
             box=tk.Frame(metrics,bg=PANEL2,highlightthickness=1,highlightbackground=LINE,padx=14,pady=10)
             box.grid(row=0,column=i,sticky='nsew',padx=(0,10 if i<2 else 0))
