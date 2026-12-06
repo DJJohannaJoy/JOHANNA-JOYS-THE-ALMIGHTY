@@ -57,6 +57,9 @@ class RequestGate:
         self.limit=limit;self.interval=interval;self.base_interval=interval;self.successes=0;self.active=0;self.next_start=0.;self.lock=threading.Lock();self.waiting=[];self.lanes={};self.last_lane=None
         self.state_path=Path(state_path) if state_path else None
         self.pause_until=0.;self.epoch=0
+        # After a limit notice: one request at a time at a steady pace that
+        # creeps back up, instead of bursting into the next limit.
+        self.careful_until=0.
     def _ticket(self,lane=None):
         token=object()
         with self.lock:self.waiting.append(token);self.lanes[token]=lane
@@ -71,13 +74,16 @@ class RequestGate:
             # Alternate adapters when both have ready fingerprints. A backlog
             # of ShazamIO clips must not push MIX-ID behind the entire queue.
             first=next((t for t in self.waiting if self.lanes[t]!=self.last_lane),self.waiting[0] if self.waiting else None)
-            if first is not token or self.active>=self.limit or now<self.next_start or time.time()<self.pause_until:return False
+            careful=time.time()<self.careful_until
+            if first is not token or self.active>=(1 if careful else self.limit) or now<self.next_start or time.time()<self.pause_until:return False
             if self.state_path:
                 with service_state(self.state_path) as state:
                     if state is None:return False
                     self.pause_until=max(self.pause_until,state.get('pause_until',0))
+                    self.careful_until=max(self.careful_until,state.get('backoff_until',0))
                     if state.get('backoff_until',0)>time.time():self.interval=max(self.base_interval,state.get('interval',self.base_interval))
                     else:self.interval=self.base_interval
+                    if self.active>=(1 if time.time()<self.careful_until else self.limit):return False
                     if state.get('recovery_until',0)>time.time():self.epoch=max(self.epoch,int(state.get('recovery_epoch',0)))
                     remaining=self.pause_until-time.time()
                     if remaining>0 or time.time()<state.get('next_start',0):return False
@@ -95,9 +101,12 @@ class RequestGate:
             if epoch<self.epoch:return True
             delay=max(0,error.retry_after)
             self.pause_until=max(self.pause_until,time.time()+delay)
-            self.interval=min(6.,max(2.,self.interval*2))
+            # Multiplicative slow-down on a limit notice, additive speed-up on
+            # success (see successful): settles at what the service allows.
+            self.interval=min(15.,max(6.,self.interval*1.5))
             self.successes=0
             self.epoch+=1
+            self.careful_until=time.time()+max(600.,delay)
             if self.state_path:
                 with service_state(self.state_path) as state:
                     if state is not None:
@@ -105,7 +114,7 @@ class RequestGate:
                         state['interval']=max(state.get('interval',0),self.interval)
                         state['successes']=0
                         # Slower pacing only until replies succeed again (see successful).
-                        state['backoff_until']=time.time()+max(120.,delay)
+                        state['backoff_until']=time.time()+max(600.,delay)
                         state['recovery_epoch']=self.epoch
                         state['recovery_until']=time.time()+300
             return True
@@ -119,14 +128,15 @@ class RequestGate:
                 with service_state(self.state_path) as state:
                     if state is None:return
                     state['successes']=int(state.get('successes',0))+1
-                    if state['successes']>=2:
-                        self.interval=max(self.base_interval,float(state.get('interval',self.interval))*.5)
+                    if state['successes']>=3:
+                        self.interval=max(self.base_interval,float(state.get('interval',self.interval))-.5)
                         state['interval']=self.interval;state['successes']=0
-                        if self.interval<=self.base_interval:state['backoff_until']=0
+                        if self.interval<=self.base_interval:state['backoff_until']=0;self.careful_until=0.
             else:
                 self.successes+=1
-                if self.successes>=2:
-                    self.interval=max(self.base_interval,self.interval*.5);self.successes=0
+                if self.successes>=3:
+                    self.interval=max(self.base_interval,self.interval-.5);self.successes=0
+                    if self.interval<=self.base_interval:self.careful_until=0.
     def acquire(self,cancel,notice=None,lane=None):
         ticket=self._ticket(lane)
         last=0.

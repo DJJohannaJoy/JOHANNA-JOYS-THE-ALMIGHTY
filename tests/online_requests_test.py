@@ -153,8 +153,17 @@ for persistent in (False,True):
         gate=O.RequestGate(4,2,Path(td)/'service.json' if persistent else None)
         gate.recover(O.RateLimited('429',0),0)
         gate.recover(O.RateLimited('429',0),1)
-        assert gate.interval==6,gate.interval  # capped at 6 s after a limit notice
-        for _ in range(30):gate.successful(gate.epoch)
+        assert gate.interval==9,gate.interval  # 2 -> 6 -> 9 s after two limit notices
+        # Careful mode: only one request at a time after a limit notice.
+        gate.pause_until=0;gate.next_start=0
+        if persistent:
+            with O.service_state(gate.state_path) as state:state['pause_until']=0;state['next_start']=0
+        one=threading.Event();t1=gate._ticket();assert gate._try(t1)
+        gate.next_start=0
+        if persistent:
+            with O.service_state(gate.state_path) as state:state['next_start']=0
+        t2=gate._ticket();assert not gate._try(t2),'second parallel request during careful mode';gate._discard(t2);gate.release()
+        for _ in range(60):gate.successful(gate.epoch)
         assert gate.interval==2,'Successful replies did not restore normal throughput'
         gate.successful(0)
         assert gate.interval==2,'An old response changed the current rate'
