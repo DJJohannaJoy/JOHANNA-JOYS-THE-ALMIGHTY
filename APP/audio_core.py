@@ -43,6 +43,11 @@ DEFAULT_AUDIO = Path.home() / "Downloads"
 SPEEDS = [1.00, 0.94, 1.06, 0.97, 1.03, 0.90, 1.10,
           0.92, 1.08, 0.96, 1.04, 0.98, 1.02,
           0.91, 1.09, 0.93, 1.07, 0.95, 1.05, 0.99, 1.01]
+# Default tempo steps of the local match (besides the original tempo): 3 % apart,
+# so any tempo between -10.5 % and +10.5 % is at most 1.5 % from a tested step.
+# Measured with audfprint: at 1.5 % residual about a quarter of the hashes still
+# match, at 2 % less than a fifth; 3 % spacing is the widest without weak gaps.
+DEFAULT_TEMPO_STEPS = (.97, 1.03, .94, 1.06, .91, 1.09)
 SEGMENT_SECONDS = 30
 MIN_SCORE = 45
 STRONG_SCORE = 150
@@ -855,7 +860,7 @@ def final_report(mix: Path, duration: float, offline, weak, shazam, errors, cfg)
     else:
         lines.append("Keine")
     lines += ["", "METHODIK / GRENZEN", "-"*70,
-              "Offline: audfprint, Tempoanpassungen in 1-%-Schritten zwischen -10 % und +10 %.",
+              "Offline (Lokaler Abgleich): audfprint im Originaltempo und in 3-%-Schritten bis ±9 %, lückenlos bis etwa ±10 %.",
               "Tempo-Korrektur über ffmpeg/atempo; optional auch Pitch-Korrektur ohne Key-Lock.",
               "Bestätigte Offline-Treffer: mindestens 2 Zeitfenster oder ein sehr starker Einzeltreffer.",
               "Zeitpunkte sind Schätzungen; Übergänge, Remixe, Key-Lock und BPM-Variationen können Abweichungen verursachen.",

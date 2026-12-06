@@ -2,7 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor,wait,FIRST_COMPLETED
 from dataclasses import replace
 from pathlib import Path
-import math,shutil,tempfile,threading
+import math,os,shutil,tempfile,threading
 import audio_core as C
 
 
@@ -10,7 +10,7 @@ def scan(mix,cfg,duration,notify,cancel,split,match,accepted_hits,known_windows=
     enabled=set(cfg.get('_scan_stages',('A','B')))
     env=C.env_with_ffmpeg(cfg['ffmpeg_dir']);expected=max(1,math.ceil(duration/C.SEGMENT_SECONDS))
     factors=[f for f in C.SPEEDS if abs(f-1)>1e-8]
-    if not cfg.get('exhaustive_tempo',False):factors=[f for f in factors if f in (.94,1.06,.97,1.03,.90,1.10)]
+    if not cfg.get('exhaustive_tempo',False):factors=[f for f in factors if f in C.DEFAULT_TEMPO_STEPS]
     modes=[('tempo',f) for f in factors] if 'B' in enabled else []
     if modes and cfg.get('tempo_pitch'):modes += [('pitch',f) for f in factors]
     condition=threading.Condition();hit_lock=threading.Lock();progress_lock=threading.Lock()
@@ -120,7 +120,12 @@ def scan(mix,cfg,duration,notify,cancel,split,match,accepted_hits,known_windows=
                 done+=2*len(current)
                 deep_progress(mode,done,f'{kind} {factor:.2f}× · {done//2}/{expected} Schnipsel bearbeitet')
         producer=threading.Thread(target=prepare,name='Audio-Schnipsel',daemon=True)
-        workers=max(1,min(2,int(cfg.get('scan_workers',3))-1))+(1 if 'A' in enabled else 0)
+        # All tempo variants run side by side when the CPU allows it: each
+        # audfprint query is one single-threaded process and the database is
+        # memory-mapped, so parallel variants share it instead of copying it.
+        cores=os.cpu_count() or 4
+        limit=int(cfg.get('scan_workers',0) or 0) or max(2,cores-2)
+        workers=max(1,min(len(modes) or 1,limit))+(1 if 'A' in enabled else 0)
         pool=ThreadPoolExecutor(max_workers=max(1,workers));pending=set()
         try:
             if 'A' in enabled:pending.add(pool.submit(original))

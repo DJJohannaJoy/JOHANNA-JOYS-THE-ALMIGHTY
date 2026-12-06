@@ -228,6 +228,7 @@ def shown_methods(methods):
     out=[]
     for m in methods:
         m='Shazam' if str(m).casefold() in ('mix-id','mixid') else m
+        m=str(m).replace('Schnellscan · ','Lokaler Abgleich · ').replace('Tiefenscan · ','Lokaler Abgleich · ')
         if not out or out[-1]!=m:out.append(m)
     return out
 
@@ -548,6 +549,9 @@ class AppGUI:
             return
         if kind=='ai_method':
             self._handle_ai_event(*event[1:]);return
+        event=self._merge_local(event)
+        if event is None:return
+        kind=event[0]
         if kind=='stage':
             self._stage_ui(*event[1:])
         elif kind=='stage_activity':
@@ -863,7 +867,7 @@ class AppGUI:
             dialog.destroy()
             if key=='KI':self.start_ai_method(force=True)
             else:self.start_scan(stages={key})
-        for key,name in [('A','SCHNELLSCAN'),('B','TIEFENSCAN'),('M','SHAZAM'),('G','GOOGLE · SONG SEARCH'),('KI','KI · REMIXES / GRENZFÄLLE / FUNDSTELLEN')]:
+        for key,name in [('A','LOKALER ABGLEICH'),('M','SHAZAM'),('G','GOOGLE · SONG SEARCH'),('KI','KI · REMIXES / GRENZFÄLLE / FUNDSTELLEN')]:
             row=tk.Frame(dialog,bg=PANEL,padx=16,pady=10);row.pack(fill='x')
             button=BloodButton(row,'ERNEUT STARTEN',lambda k=key:launch(k),width=160,height=35,font_size=10)
             button.pack(side='right',padx=(12,0))
@@ -1395,6 +1399,41 @@ class AppGUI:
             self._notify('log','Ergebnis steht fest: '+' und '.join(open_)+' arbeiten im Hintergrund nach.')
             self._result_ready_notice(open_)
 
+    _LOCAL_WORDS=(('Schnellscan','Originaltempo'),('Tiefenscan','Tempo-Varianten'))
+
+    def _merge_local(self,event):
+        """Quick (A) and tempo (B) passes are shown as one stage: LOKALER ABGLEICH (key 'A').
+
+        The workers still report A and B separately; saved sets keep both keys."""
+        kind=event[0]
+        if kind not in ('stage','stage_progress','stage_activity') or 'B' in self.stages:return event
+        key=event[1]
+        if kind=='stage_activity':
+            return (kind,'A/'+key[2:] if key.startswith('B/') else key,*event[2:])
+        if key.startswith('B/'):key='A/'+key[2:]
+        detail=event[-1] if isinstance(event[-1],str) else ''
+        for old,new in self._LOCAL_WORDS:detail=detail.replace(old,new)
+        if key not in ('A','B'):return (kind,key,*event[2:-1],detail) if kind=='stage_progress' else event
+        if kind=='stage':
+            states=self.__dict__.setdefault('_local_states',{});states[key]=event[2]
+            values=[v for v in (states.get('A'),states.get('B')) if v and v!='skipped']
+            if not values:merged='skipped'
+            elif any(v in ('running','retrying') for v in values):merged='running'
+            elif 'waiting' in values:merged='running' if any(v in ('done','failed') for v in values) else 'waiting'
+            elif 'failed' in values:merged='failed'
+            elif 'paused' in values:merged='paused'
+            else:merged='done'
+            return ('stage','A',merged,detail)
+        _,_,done,total,_=event
+        parts=self.__dict__.setdefault('_local_progress',{})
+        # Quick pass counts one unit per clip, each tempo variant two (prepare + match).
+        previous=parts.get(key);weight=2 if key=='A' else 1
+        # The closing "abgeschlossen" message reports 1/1: keep the real size.
+        if previous and total<=1 and done>=total:parts[key]=(previous[1],previous[1])
+        else:parts[key]=(done*weight,total*weight)
+        done_all=sum(d for d,t in parts.values());total_all=sum(t for d,t in parts.values())
+        return ('stage_progress','A',min(done_all,total_all),max(1,total_all),detail)
+
     def _result_ready_notice(self,open_methods):
         """Non-modal notice: the result is usable while slow online checks continue."""
         previous=getattr(self,'_ready_notice',None)
@@ -1420,12 +1459,13 @@ class AppGUI:
         """True while only MIX-ID / Shazam still run and everything else is through."""
         if not self.running:return False
         finished=('done','failed','skipped')
-        if any(states.get(k) not in finished for k in ('setup','A','B','G')):return False
+        if any(states.get(k) not in finished for k in ('setup','A','B','G') if k in self.stages):return False
         return any(states.get(k) in ('waiting','running','retrying','paused') for k in ('M','S'))
 
     def start_scan(self,stages=None):
         if self.running:return
         self._background_saved=False
+        self._local_states={};self._local_progress={}
         from scan_input import resolve
         try:path,link=resolve(self.set_path.get().strip(),self.media_url.get().strip(),self._input_kind,self._download_cache,media_provider)
         except ValueError as exc:
@@ -1438,6 +1478,8 @@ class AppGUI:
         if stages is None and self._resume_pending and self.last_scan and self.last_scan['path']==str(path):
             stages=set(self._resume_pending)
         selected=set(stages if stages is not None else ('A','B','M','G'))
+        # Lokaler Abgleich = original tempo (A) + tempo variants (B), always together.
+        if 'A' in selected or 'B' in selected:selected|={'A','B'}
         if selected & {'A','B'} and not C.DB.is_file():
             messagebox.showwarning('Datenbank fehlt', 'Bitte erst unter Einstellungen eine lokale Musikdatenbank erstellen oder importieren.')
             self.toggle_settings() if not self.settings_open else None

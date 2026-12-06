@@ -36,7 +36,7 @@ def offline_scan(mix,cfg,duration,notify,cancel,split,match,known_windows=None):
         parts=split(mix,root/'original',cfg,1.,'tempo',cancel)
         if cancel.is_set():raise RuntimeError('Scan wurde abgebrochen.')
         factors=[f for f in C.SPEEDS if abs(f-1)>1e-8]
-        if not cfg.get('exhaustive_tempo',False):factors=[f for f in factors if f in (.94,1.06,.97,1.03,.90,1.10)]
+        if not cfg.get('exhaustive_tempo',False):factors=[f for f in factors if f in C.DEFAULT_TEMPO_STEPS]
         modes=[('tempo',f) for f in factors]
         if cfg.get('tempo_pitch'):modes += [('pitch',f) for f in factors]
         if 'B' not in enabled:modes=[]

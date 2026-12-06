@@ -852,8 +852,8 @@ def build_ui(a):
     # Phase and current activity are displayed together in the progress footer.
     nodes=tk.Frame(flow_path,bg=PANEL)
     nodes.grid(row=1,column=0,sticky='ew',padx=(0,20))
-    stagespec=[('setup','DATEIEN\nVORBEREITEN'),('A','SCHNELLSCAN'),
-               ('B','TIEFENSCAN'),('M','SHAZAM'),
+    stagespec=[('setup','DATEIEN\nVORBEREITEN'),('A','LOKALER\nABGLEICH'),
+               ('M','SHAZAM'),
                ('G','GOOGLE'),('KI','KI-PRÜFUNG'),('E','ERGEBNIS')]
     stagebar=StageStrip(nodes,stagespec)
     a.stagebar=stagebar

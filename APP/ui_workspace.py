@@ -8,7 +8,7 @@ import set_library as library
 from ui_text import tr,TEXT as UI_TEXT,APP_NAME
 from ui_theme import BloodButton,GlowProgress,PANEL,FIELD,TEXT,MUTE,HOT,LINE,resizable_columns
 
-NAMES={'setup':'Dateien vorbereiten','A':'Schnellscan','B':'Tiefenscan','M':'Shazam','G':'Google','KI':'KI-Prüfung','E':'Ergebnis'}
+NAMES={'setup':'Dateien vorbereiten','A':'Lokaler Abgleich','M':'Shazam','G':'Google','KI':'KI-Prüfung','E':'Ergebnis'}
 PLATFORMS=(('soundeo','Soundeo',100),('soundcloud','SoundCloud',124),('youtube','YouTube',100),('beatport','Beatport',100),('spotify','Spotify',100))
 
 def ai_progress(app):
