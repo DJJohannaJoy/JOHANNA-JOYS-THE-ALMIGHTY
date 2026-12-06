@@ -174,7 +174,10 @@ def parallel_scan(mix,cfg,duration,notify,cancel,split,match,stages=None,seed_ob
         counter[0]=max(int(r.get('_observed_order',r.get('_received_order',0))) for r in seed_observations)
         emit('hits',seed_observations)
     def offline():
-        a,b,e=offline_scan(mix,{**cfg,'_scan_stages':list(selected & {'A','B'})},duration,emit,cancel,split,match,known_windows=online_windows)
+        a,b,e=offline_scan(mix,{**cfg,'_scan_stages':list(selected & {'A','B'})},duration,emit,cancel,split,match,
+            # Methods check each other (Joy): the local match never skips clips
+            # just because Google or Shazam already named them.
+            known_windows=online_windows if cfg.get('skip_online_known',False) else None)
         return {'offline':a,'weak':b},e,f'{len(a)} Treffer'
     def mixid():
         emit('stage','M','running','Shazam · Shazam-Katalog')
