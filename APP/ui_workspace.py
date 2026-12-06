@@ -220,6 +220,10 @@ class ProgressPanel:
             if key=='KI' and ai_total:
                 value=ai_percent
                 text=f'{ai_done}/{ai_total} · {value:.1f} %'
+            finished=getattr(self.app,'stage_done_at',{}).get(key)
+            if finished is not None and key not in self.app.stagebar.skipped:
+                seconds=int(finished);clock=f'{seconds//3600}:{seconds//60%60:02d}:{seconds%60:02d}' if seconds>=3600 else f'{seconds//60}:{seconds%60:02d}'
+                text=f'{text} · {clock}'
             caption.configure(text=f'{NAMES[key]} · {text}');bar.caption=f'{NAMES[key]} · {text}';bar.set_progress(value/100)
             main=getattr(self.app,'method_progress',{}).get(key)
             if main:

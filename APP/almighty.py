@@ -443,6 +443,12 @@ class AppGUI:
             return
         previous=self.stage_status.get(key,{}).get('state')
         self.stage_status[key]={'state':state,'detail':detail}
+        # Remember when each method reached 100 % (time since scan start).
+        done_at=self.__dict__.setdefault('stage_done_at',{})
+        if state=='done' and previous!='done':
+            started=getattr(self,'_elapsed_started',None)
+            if started is not None:done_at[key]=time.monotonic()-started
+        elif state in ('waiting','running','retrying'):done_at.pop(key,None)
         if state=='failed' and previous!='failed':
             code=E.record(key,f'{E.AREAS.get(key,key)} fehlgeschlagen',details=str(detail))
             detail=f'{detail} · Fehlercode {code}';self.stage_status[key]['detail']=detail
@@ -1531,7 +1537,7 @@ class AppGUI:
         self.stats.set('Noch keine Treffer');self.progress.set('Bereit · neues Set auswählen')
         self.logbox.configure(state='normal');self.logbox.delete('1.0','end');self.logbox.configure(state='disabled')
         self.start_button.configure(text='SCANNEN');self.reset_button.configure(state='normal')
-        self._elapsed_started=None;self._elapsed(False)
+        self._elapsed_started=None;self._elapsed(False);self.__dict__.setdefault('stage_done_at',{}).clear()
 
     def _open(self,path):
         path.mkdir(exist_ok=True,parents=True)
