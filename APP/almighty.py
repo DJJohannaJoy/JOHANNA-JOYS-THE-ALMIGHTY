@@ -464,7 +464,7 @@ class AppGUI:
         self._phase_ui()
 
     # Events that read or replace the hit table must see every earlier hit.
-    _HIT_BARRIER={'track_metadata','scan_finished','done','error','ai_method'}
+    _HIT_BARRIER={'track_metadata','scan_finished','done','error','ai_method','index_progress','ai_review_done'}
 
     def _events(self):
         """Process queued worker events within a short time budget.
@@ -486,6 +486,8 @@ class AppGUI:
                 logs.clear()
             if hits:
                 batch=list(hits);hits.clear();self._render_hits(batch)
+            overall=self._pending_overall;self._pending_overall=None
+            if overall is not None:self.progressbar.set_progress(overall)
         try:
             while time.monotonic()<deadline:
                 try:event=self.events.get_nowait()
@@ -500,8 +502,6 @@ class AppGUI:
             try:flush()
             except Exception as exc:E.record('UI','Trefferliste konnte nicht aktualisiert werden',exc)
             if self._redraw_needed:self.stagebar.redraw()
-            overall=self._pending_overall;self._pending_overall=None
-            if overall is not None:self.progressbar.set_progress(overall)
         except Exception as exc:
             E.record('UI','Anzeige-Schleife',exc)
         finally:
