@@ -31,14 +31,6 @@ try:
     n('stage_progress','B/tempo/0.97',3,4,'Tiefenscan läuft');ev()
     assert 'A/tempo/0.97' in app.progress_tasks and 'Tempo-Varianten' in app.progress_tasks['A/tempo/0.97']['detail']
     assert S.shown_methods(['Schnellscan · Originaltempo','Tiefenscan · tempo 0.97×'])==['Lokaler Abgleich · Originaltempo','Lokaler Abgleich · tempo 0.97×']
-    # KI waits for the other methods: say so instead of a frozen 0 %.
-    app.running=True
-    app._stage_ui('KI','waiting','');app._stage_ui('M','running','');app._stage_ui('A','done','');app._stage_ui('G','done','')
-    app.progress_tasks['KI']={'done':0,'total':1,'percent':0,'detail':''};app.progress_panel.update()
-    assert app.method_progress['KI'].caption.endswith('wartet auf Shazam'),app.method_progress['KI'].caption
-    app._stage_ui('M','done','');app._stage_ui('KI','running','');app.progress_panel.update()
-    assert 'wartet' not in app.method_progress['KI'].caption,app.method_progress['KI'].caption
-    app.running=False
     # Overall bar: weighted by step time, ignores leftovers like 'S'/'B' from older saved sets.
     from ui_workspace import overall_value
     app.stagebar.percentages.update({'S':100,'B':100})

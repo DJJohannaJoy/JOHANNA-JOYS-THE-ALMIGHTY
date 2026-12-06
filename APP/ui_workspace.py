@@ -235,12 +235,6 @@ class ProgressPanel:
             if key=='KI' and ai_total:
                 value=ai_percent
                 text=f'{ai_done}/{ai_total} · {value:.1f} %'
-            if key=='KI' and value<.05 and getattr(self.app,'running',False) and state.get('state') not in ('done','skipped','failed'):
-                # The AI's final review needs the other methods' results: say
-                # what it waits for instead of showing a frozen 0 %.
-                busy=[NAMES[k] for k in ('A','M','G') if k in getattr(self.app,'stages',{}) and
-                      self.app.stage_status.get(k,{}).get('state') in ('waiting','running','retrying','paused')]
-                if busy:text='wartet auf '+' + '.join(busy)
             finished=getattr(self.app,'stage_done_at',{}).get(key)
             if finished is not None and key not in self.app.stagebar.skipped:
                 seconds=int(finished);clock=f'{seconds//3600}:{seconds//60%60:02d}:{seconds%60:02d}' if seconds>=3600 else f'{seconds//60}:{seconds%60:02d}'
@@ -248,7 +242,7 @@ class ProgressPanel:
             caption.configure(text=f'{NAMES[key]} · {text}');bar.caption=f'{NAMES[key]} · {text}';bar.set_progress(value/100)
             main=getattr(self.app,'method_progress',{}).get(key)
             if main:
-                main.caption=f"{'Dateien' if key=='setup' else 'KI' if key=='KI' and ai_total else NAMES[key]} · {text}";main.set_progress(value/100)
+                main.caption=f"{'Dateien' if key=='setup' else 'KI' if key=='KI' else NAMES[key]} · {text}";main.set_progress(value/100)
         live=getattr(self.app,'ai_live_label',None)
         if live is not None:
             core_active=any(self.app.stage_status.get(k,{}).get('state') in ('running','retrying') for k in ('setup','A','B','M','S','G'))
