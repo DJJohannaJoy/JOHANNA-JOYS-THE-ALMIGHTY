@@ -21,12 +21,23 @@ try:
     app._elapsed_started=time.monotonic()-(65*60+3)
     app._notify('stage','S','done','');app._events();app.progress_panel.update();app.root.update()
     assert app.method_progress['S'].caption.endswith('100 % · 1:05:03'),app.method_progress['S'].caption
+    app._notify('stage','S','running','Shazam läuft wieder');app._events()
+    # Offline + Google through, MIX-ID/Shazam still running: result usable.
+    app.running=True
+    for key in ('setup','A','B','G'):app._notify('stage',key,'done','')
+    app._notify('stage','M','retrying','Anfragelimit · automatischer Wiederholungsversuch in 9 s')
+    app._notify('stage','S','running','Shazam läuft');app._events();app.root.update()
+    label=app.phase_label.cget('text')
+    assert label=='ERGEBNIS STEHT · MIX-ID + SHAZAM PRÜFT NACH',label
+    assert app._background_saved
+    app._notify('stage','M','done','');app._events();app.progress_panel.update();app.root.update()
+    assert app.phase_label.cget('text')=='ERGEBNIS STEHT · SHAZAM PRÜFT NACH',app.phase_label.cget('text')
     if len(sys.argv)>1:
         app.root.geometry('1600x1050');app.root.update();time.sleep(.5);app.root.update()
         import subprocess;subprocess.run(['import','-window','root',sys.argv[1]])
     # A new run clears the finish times.
     app._notify('stage','G','waiting','');app._events();app.progress_panel.update()
     assert ':' not in app.method_progress['G'].caption,app.method_progress['G'].caption
-    print('stage finish time ok',google,app.method_progress['S'].caption)
+    print('stage finish time ok',google,label)
 finally:
     app.root.destroy()

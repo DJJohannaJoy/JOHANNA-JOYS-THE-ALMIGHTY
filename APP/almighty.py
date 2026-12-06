@@ -1356,13 +1356,30 @@ class AppGUI:
             text='PHASE 1 · VORBEREITEN';color=BAD if states['setup']=='failed' else RED_BRIGHT
         elif all(s in ('done','failed','skipped') for s in core):
             text='PHASE 3 · PRÜFEN / BEARBEITEN';color=RED_BRIGHT if states.get('KI') in ('running','retrying') else FG
+        elif self._background_phase(states):
+            # Offline scans and Google are through; only the Shazam-based
+            # methods still cross-check. Results are usable meanwhile.
+            open_=[n for k,n in (('M','MIX-ID'),('S','SHAZAM')) if states.get(k) not in ('done','failed','skipped')]
+            text='ERGEBNIS STEHT · '+' + '.join(open_)+' PRÜFT NACH';color=GREEN
+            if not getattr(self,'_background_saved',False):
+                self._background_saved=True
+                self.save_current_set(quiet=True)
+                self._notify('log','Ergebnis steht: Speichern und Rekordbox-Export sind möglich. '+' und '.join(open_)+' prüfen im Hintergrund weiter und tragen Treffer nach.')
         elif any(s in ('running','retrying','done','failed') for s in core):
             text='PHASE 2 · ERKENNEN';color=RED_BRIGHT
         else:text='BEREIT';color=MUTED
         self.phase_label.configure(text=text,fg=color)
 
+    def _background_phase(self,states):
+        """True while only MIX-ID / Shazam still run and everything else is through."""
+        if not self.running:return False
+        finished=('done','failed','skipped')
+        if any(states.get(k) not in finished for k in ('setup','A','B','G')):return False
+        return any(states.get(k) in ('waiting','running','retrying','paused') for k in ('M','S'))
+
     def start_scan(self,stages=None):
         if self.running:return
+        self._background_saved=False
         from scan_input import resolve
         try:path,link=resolve(self.set_path.get().strip(),self.media_url.get().strip(),self._input_kind,self._download_cache,media_provider)
         except ValueError as exc:

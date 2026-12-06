@@ -95,7 +95,7 @@ class RequestGate:
             if epoch<self.epoch:return True
             delay=max(0,error.retry_after)
             self.pause_until=max(self.pause_until,time.time()+delay)
-            self.interval=min(12.,max(2.,self.interval*2))
+            self.interval=min(6.,max(2.,self.interval*2))
             self.successes=0
             self.epoch+=1
             if self.state_path:
