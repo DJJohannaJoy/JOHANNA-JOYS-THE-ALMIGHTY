@@ -784,8 +784,8 @@ def build_ui(a):
     a.statuses={}
     a.status_actions={}
     captions=[('ffmpeg','FFmpeg','EINRICHTEN'),('db','Musikdatenbank','ANLEGEN'),
-              ('offline','Offline-Engine','EINRICHTEN'),('mixid','mix-id','EINRICHTEN'),
-              ('shazam','ShazamIO','EINRICHTEN'),('google','Google Song Search','EINRICHTEN')]
+              ('offline','Offline-Engine','EINRICHTEN'),('mixid','Shazam','EINRICHTEN'),
+              ('google','Google Song Search','EINRICHTEN')]
     for key,desc,fixcaption in captions:
         row=tk.Frame(right,bg=PANEL,height=26)
         row.pack(fill='x')
@@ -852,9 +852,9 @@ def build_ui(a):
     # Phase and current activity are displayed together in the progress footer.
     nodes=tk.Frame(flow_path,bg=PANEL)
     nodes.grid(row=1,column=0,sticky='ew',padx=(0,20))
-    stagespec=[('setup','DATEIEN\nVORBEREITEN'),('A','SCHNELLSCAN'),
-               ('B','TIEFENSCAN'),('M','MIX-ID'),
-               ('S','SHAZAM'),('G','GOOGLE'),('KI','KI-PRÜFUNG'),('E','ERGEBNIS')]
+    stagespec=[('setup','DATEIEN\nVORBEREITEN'),('A','LOKALER\nABGLEICH'),
+               ('M','SHAZAM'),
+               ('G','GOOGLE'),('KI','KI-PRÜFUNG'),('E','ERGEBNIS')]
     stagebar=StageStrip(nodes,stagespec)
     a.stagebar=stagebar
     stagebar.pack(fill='x')
@@ -931,6 +931,9 @@ def build_ui(a):
     a.phase_status_box.pack(side='left',fill='x',expand=True,padx=12)
     a.phase_label=tk.Label(a.phase_status_box,text='BEREIT',bg=FIELD,fg=HOT,font=('Segoe UI',9,'bold'),anchor='w')
     a.phase_label.pack(side='left',padx=(0,10))
+    # Running time of the current analysis; updated once per second.
+    a.elapsed_label=tk.Label(a.phase_status_box,text='LAUFZEIT 00:00:00',bg=FIELD,fg=MUTE,font=('Consolas',9,'bold'),anchor='e')
+    a.elapsed_label.pack(side='right',padx=(10,0))
     a.ai_live_label=tk.Label(a.phase_status_box,text='Datei auswählen oder Link einfügen',bg=FIELD,fg=TEXT,font=('Segoe UI',9),anchor='w',width=1)
     a.ai_live_label.pack(side='left',fill='x',expand=True)
     row=tk.Frame(foot,bg=PANEL)
@@ -951,10 +954,12 @@ def build_ui(a):
     a.metadata_progress.caption=a.metadata_caption.get()
     methods=tk.Frame(foot,bg=PANEL);methods.pack(fill='x',pady=(4,0))
     a.method_progress={}
-    for i,(key,title) in enumerate(NAMES.items()):
+    # The result step stays in the Ablauf; no separate bar at the bottom (Joy).
+    shown=[(k,t) for k,t in NAMES.items() if k!='E']
+    for i,(key,title) in enumerate(shown):
         methods.columnconfigure(i,weight=1,uniform='methods')
         bar=NamedProgress(methods);bar.caption=title+' · 0 %';bar.configure(height=26)
-        bar.grid(row=0,column=i,sticky='ew',padx=(0,5) if i<len(NAMES)-1 else (0,0));a.method_progress[key]=bar
+        bar.grid(row=0,column=i,sticky='ew',padx=(0,5) if i<len(shown)-1 else (0,0));a.method_progress[key]=bar
         if key=='KI':bar.bind('<ButtonRelease-1>',lambda e:a.show_ai_findings());bar.configure(cursor='hand2')
     a.progress_panel=ProgressPanel(foot,a);a.progress_panel.frame.pack_forget()
     def sync_totals(*args):
@@ -1029,7 +1034,7 @@ def show_completion(app,message,context=None):
         metrics=tk.Frame(body,bg=BASE);metrics.pack(fill='x',pady=(18,16))
         results=context.get('results',{})
         for i,(name,key,caption) in enumerate([('OFFLINE','offline','Trefferkandidaten'),
-                ('MIX-ID','mixid','Beobachtungen'),('SHAZAM','shazam','Beobachtungen'),('GOOGLE','google','Beobachtungen')]):
+                ('SHAZAM','mixid','Beobachtungen'),('GOOGLE','google','Beobachtungen')]):
             metrics.columnconfigure(i,weight=1,uniform='metric')
             box=tk.Frame(metrics,bg=PANEL2,highlightthickness=1,highlightbackground=LINE,padx=14,pady=10)
             box.grid(row=0,column=i,sticky='nsew',padx=(0,10 if i<2 else 0))

@@ -36,7 +36,7 @@ def offline_scan(mix,cfg,duration,notify,cancel,split,match,known_windows=None):
         parts=split(mix,root/'original',cfg,1.,'tempo',cancel)
         if cancel.is_set():raise RuntimeError('Scan wurde abgebrochen.')
         factors=[f for f in C.SPEEDS if abs(f-1)>1e-8]
-        if not cfg.get('exhaustive_tempo',False):factors=[f for f in factors if f in (.94,1.06,.97,1.03,.90,1.10)]
+        if not cfg.get('exhaustive_tempo',False):factors=[f for f in factors if f in C.DEFAULT_TEMPO_STEPS]
         modes=[('tempo',f) for f in factors]
         if cfg.get('tempo_pitch'):modes += [('pitch',f) for f in factors]
         if 'B' not in enabled:modes=[]
@@ -174,11 +174,14 @@ def parallel_scan(mix,cfg,duration,notify,cancel,split,match,stages=None,seed_ob
         counter[0]=max(int(r.get('_observed_order',r.get('_received_order',0))) for r in seed_observations)
         emit('hits',seed_observations)
     def offline():
-        a,b,e=offline_scan(mix,{**cfg,'_scan_stages':list(selected & {'A','B'})},duration,emit,cancel,split,match,known_windows=online_windows)
+        a,b,e=offline_scan(mix,{**cfg,'_scan_stages':list(selected & {'A','B'})},duration,emit,cancel,split,match,
+            # Methods check each other (Joy): the local match never skips clips
+            # just because Google or Shazam already named them.
+            known_windows=online_windows if cfg.get('skip_online_known',False) else None)
         return {'offline':a,'weak':b},e,f'{len(a)} Treffer'
     def mixid():
-        emit('stage','M','running','mix-id · Shazam-Katalog')
-        emit('stage_progress','M',0,100,'mix-id starten')
+        emit('stage','M','running','Shazam · Shazam-Katalog')
+        emit('stage_progress','M',0,100,'Shazam starten')
         def mix_log(message):
             emit('log','mix-id: '+message)
             if 'automatischer Wiederholungsversuch' in message:emit('stage','M','retrying',message)

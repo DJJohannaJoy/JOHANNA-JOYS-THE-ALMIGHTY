@@ -8,7 +8,22 @@ import set_library as library
 from ui_text import tr,TEXT as UI_TEXT,APP_NAME
 from ui_theme import BloodButton,GlowProgress,PANEL,FIELD,TEXT,MUTE,HOT,LINE,resizable_columns
 
-NAMES={'setup':'Dateien vorbereiten','A':'Schnellscan','B':'Tiefenscan','M':'MIX-ID','S':'Shazam','G':'Google','KI':'KI-Prüfung','E':'Ergebnis'}
+NAMES={'setup':'Dateien vorbereiten','A':'Lokaler Abgleich','M':'Shazam','G':'Google','KI':'KI-Prüfung','E':'Ergebnis'}
+# Share of a typical scan's time per visible step (overall bar is weighted by it).
+OVERALL_WEIGHTS={'setup':1,'A':3,'M':6,'G':2,'KI':2,'E':1}
+
+def overall_value(app,overrides=None):
+    """Overall progress 0..1, weighted by how long each step usually takes.
+
+    Only steps shown in the window count; leftovers from older saved sets
+    (e.g. removed ShazamIO or separate Tiefenscan) are ignored."""
+    values={**app.stagebar.percentages,**(overrides or {})}
+    total=done=0.
+    for key,weight in OVERALL_WEIGHTS.items():
+        if key not in app.stages or key in app.stagebar.skipped:continue
+        total+=weight;done+=weight*max(0.,min(100.,float(values.get(key,0))))/100
+    return done/total if total else 0.
+
 PLATFORMS=(('soundeo','Soundeo',100),('soundcloud','SoundCloud',124),('youtube','YouTube',100),('beatport','Beatport',100),('spotify','Spotify',100))
 
 def ai_progress(app):
@@ -31,7 +46,7 @@ class NamedProgress(GlowProgress):
         self.caption='';self._caption_font=Font(root=parent,family='Segoe UI',size=9,weight='bold');super().__init__(parent)
     def draw(self):
         super().draw()
-        caption=tr(self,self.caption);size=9
+        caption=tr(self,self.caption).upper();size=9  # bar names in capitals (Joy)
         self._caption_font.configure(size=size)
         while size>7 and self._caption_font.measure(caption)>max(20,self.winfo_width()-8):
             size-=1;self._caption_font.configure(size=size)
@@ -220,10 +235,14 @@ class ProgressPanel:
             if key=='KI' and ai_total:
                 value=ai_percent
                 text=f'{ai_done}/{ai_total} · {value:.1f} %'
+            finished=getattr(self.app,'stage_done_at',{}).get(key)
+            if finished is not None and key not in self.app.stagebar.skipped:
+                seconds=int(finished);clock=f'{seconds//3600}:{seconds//60%60:02d}:{seconds%60:02d}' if seconds>=3600 else f'{seconds//60}:{seconds%60:02d}'
+                text=f'{text} · {clock}'
             caption.configure(text=f'{NAMES[key]} · {text}');bar.caption=f'{NAMES[key]} · {text}';bar.set_progress(value/100)
             main=getattr(self.app,'method_progress',{}).get(key)
             if main:
-                main.caption=f"{'Dateien' if key=='setup' else 'KI' if key=='KI' and ai_total else NAMES[key]} · {text}";main.set_progress(value/100)
+                main.caption=f"{'Dateien' if key=='setup' else 'KI' if key=='KI' else NAMES[key]} · {text}";main.set_progress(value/100)
         live=getattr(self.app,'ai_live_label',None)
         if live is not None:
             core_active=any(self.app.stage_status.get(k,{}).get('state') in ('running','retrying') for k in ('setup','A','B','M','S','G'))
@@ -266,9 +285,7 @@ class ProgressPanel:
             self._order=order
         value=self.app.progressbar.value
         if ai_total and ai_active:
-            values=[ai_percent if key=='KI' else percentage for key,percentage in self.app.stagebar.percentages.items()
-                    if key not in self.app.stagebar.skipped]
-            value=sum(values)/max(1,len(values))/100
+            value=overall_value(self.app,{'KI':ai_percent})
             self.app.progressbar.set_progress(value)
         self.app.overall_percent.set(f'{value*100:.0f} %' if value is not None else '…')
         self._timer=self.frame.after(300,self.update)

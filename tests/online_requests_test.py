@@ -153,7 +153,7 @@ for persistent in (False,True):
         gate=O.RequestGate(4,2,Path(td)/'service.json' if persistent else None)
         gate.recover(O.RateLimited('429',0),0)
         gate.recover(O.RateLimited('429',0),1)
-        assert gate.interval==8
+        assert gate.interval==6,gate.interval  # capped at 6 s after a limit notice
         for _ in range(30):gate.successful(gate.epoch)
         assert gate.interval==2,'Successful replies did not restore normal throughput'
         gate.successful(0)

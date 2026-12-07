@@ -95,7 +95,7 @@ class RequestGate:
             if epoch<self.epoch:return True
             delay=max(0,error.retry_after)
             self.pause_until=max(self.pause_until,time.time()+delay)
-            self.interval=min(12.,max(2.,self.interval*2))
+            self.interval=min(6.,max(2.,self.interval*2))
             self.successes=0
             self.epoch+=1
             if self.state_path:
@@ -104,21 +104,25 @@ class RequestGate:
                         state['pause_until']=max(state.get('pause_until',0),self.pause_until)
                         state['interval']=max(state.get('interval',0),self.interval)
                         state['successes']=0
-                        state['backoff_until']=time.time()+600
+                        # Slower pacing only until replies succeed again (see successful).
+                        state['backoff_until']=time.time()+max(120.,delay)
                         state['recovery_epoch']=self.epoch
                         state['recovery_until']=time.time()+300
             return True
     def successful(self,epoch):
         """Gradually recover throughput after two valid replies, including no-match."""
         with self.lock:
-            if epoch!=self.epoch:return
+            # Every valid reply counts, also one sent before the latest limit
+            # notice or by another window: the slower pacing used to stay for
+            # up to ten minutes because such replies were ignored.
             if self.state_path:
                 with service_state(self.state_path) as state:
-                    if state is None or int(state.get('recovery_epoch',0))!=epoch:return
+                    if state is None:return
                     state['successes']=int(state.get('successes',0))+1
                     if state['successes']>=2:
                         self.interval=max(self.base_interval,float(state.get('interval',self.interval))*.5)
                         state['interval']=self.interval;state['successes']=0
+                        if self.interval<=self.base_interval:state['backoff_until']=0
             else:
                 self.successes+=1
                 if self.successes>=2:

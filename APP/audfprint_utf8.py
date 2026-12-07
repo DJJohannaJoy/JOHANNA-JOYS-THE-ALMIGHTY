@@ -47,6 +47,64 @@ def utf8_iterator(filelist, wavdir, wavext, listflag):
 audfprint.filename_list_iterator = utf8_iterator
 
 
+def _fast_cache_dir(name):
+    """Uncompressed copy of the gzip/pickle database, keyed by its size and mtime."""
+    source=Path(name);stat=source.stat()
+    return source.with_name(f'{source.stem}.schnell-{stat.st_size}-{stat.st_mtime_ns}')
+
+
+def _load_fast(folder,table):
+    import numpy as np
+    meta=json.loads((folder/'meta.json').read_text(encoding='utf-8'))
+    table.hashbits=meta['hashbits'];table.depth=meta['depth'];table.maxtimebits=meta['maxtimebits']
+    table.ht_version=meta['ht_version'];table.params=meta['params'];table.names=meta['names']
+    # Read-only memory map: every parallel match process shares one copy
+    # through the operating system cache instead of unpacking ~400 MB each.
+    table.table=np.load(folder/'table.npy',mmap_mode='r')
+    table.counts=np.load(folder/'counts.npy')
+    table.hashesperid=np.load(folder/'hashesperid.npy')
+    table.dirty=False
+
+
+def _save_fast(folder,table):
+    import numpy as np,shutil,uuid
+    temporary=folder.with_name(folder.name+'.'+uuid.uuid4().hex+'.tmp')
+    try:
+        temporary.mkdir()
+        np.save(temporary/'table.npy',np.ascontiguousarray(table.table))
+        np.save(temporary/'counts.npy',np.asarray(table.counts))
+        np.save(temporary/'hashesperid.npy',np.asarray(table.hashesperid))
+        (temporary/'meta.json').write_text(json.dumps({'hashbits':int(table.hashbits),'depth':int(table.depth),
+            'maxtimebits':int(table.maxtimebits),'ht_version':table.ht_version,'params':table.params,
+            'names':table.names},ensure_ascii=False),encoding='utf-8')
+        os.replace(temporary,folder)
+        # Older copies belong to a previous database build.
+        for old in folder.parent.glob(folder.name.split('.schnell-')[0]+'.schnell-*'):
+            if old!=folder:shutil.rmtree(old,ignore_errors=True)
+    except Exception:pass  # the slow original load already succeeded
+    finally:shutil.rmtree(temporary,ignore_errors=True)
+
+
+def install_fast_loader():
+    import hash_table
+    original=hash_table.HashTable.load_pkl
+    def load_pkl(self,name,file_object=None):
+        if file_object is not None:return original(self,name,file_object)
+        try:
+            folder=_fast_cache_dir(name)
+            if (folder/'meta.json').is_file():
+                try:return _load_fast(folder,self)
+                except (OSError,ValueError,KeyError):pass
+        except OSError:folder=None
+        original(self,name)
+        if folder is not None:_save_fast(folder,self)
+    hash_table.HashTable.load_pkl=load_pkl
+
+
+if len(sys.argv)>1 and sys.argv[1]=='match' and os.environ.get('ALMIGHTY_FAST_DB','1')!='0':
+    install_fast_loader()
+
+
 def read_mono(filename,sr=None,channels=None):
     """Identical signed-16-bit FFmpeg PCM, without thousands of queue transfers."""
     import numpy as np
@@ -118,4 +176,8 @@ def merge_cache(manifest,output):
 if __name__ == "__main__":
     if len(sys.argv)==3 and sys.argv[1]=='--cache-batch':cache_batch(sys.argv[2])
     elif len(sys.argv)==4 and sys.argv[1]=='--merge-cache':merge_cache(sys.argv[2],sys.argv[3])
+    elif len(sys.argv)==3 and sys.argv[1]=='--prepare-fast-db':
+        install_fast_loader()
+        import hash_table
+        hash_table.HashTable(sys.argv[2])
     else:audfprint.main([str(UPSTREAM / "audfprint.py")] + sys.argv[1:])

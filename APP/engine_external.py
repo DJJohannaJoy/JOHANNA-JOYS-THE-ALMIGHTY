@@ -102,8 +102,8 @@ def run_mixid(mix: Path, cfg: dict, env: dict, log, cancel: threading.Event, pro
             def detail(done,caption):
                 with mutex:
                     phases[position]=done
-                    if progress:progress(sum(phases.values())/3,max(1,len(points)),f'MIX-ID · {completed}/{len(points)} geprüft · '+caption)
-                if cfg.get('_probe_progress'):cfg['_probe_progress'](f'probe/{position:06d}',done,3,f'MIX-ID · {C.hhmmss(position)} · '+caption)
+                    if progress:progress(sum(phases.values())/3,max(1,len(points)),f'Shazam · {completed}/{len(points)} geprüft · '+caption)
+                if cfg.get('_probe_progress'):cfg['_probe_progress'](f'probe/{position:06d}',done,3,f'Shazam · {C.hhmmss(position)} · '+caption)
             detail(0,'vorbereiten')
             try:
                 if cached is not None:
@@ -177,7 +177,7 @@ def run_mixid(mix: Path, cfg: dict, env: dict, log, cancel: threading.Event, pro
                 with mutex:
                     if ok:completed+=1
                     if ok:detail(3,'Treffer' if record else 'geprüft · kein Treffer')
-                    if progress:progress(sum(phases.values())/3,max(1,len(points)),f'MIX-ID · {completed}/{len(points)} geprüft · Arbeiter {number}')
+                    if progress:progress(sum(phases.values())/3,max(1,len(points)),f'Shazam · {completed}/{len(points)} geprüft · Arbeiter {number}')
                 jobs.task_done()
     with ThreadPoolExecutor(max_workers=max(1,min(4,int(cfg.get('mixid_workers',4))))) as pool:
         futures=[pool.submit(worker,i+1) for i in range(max(1,min(4,int(cfg.get('mixid_workers',4)))))]
